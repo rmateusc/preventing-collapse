@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- upstream (helenqu/physical-representation-learning) ---
+wandb/
+slurm-*.out
+*.gif
+OLD/
+figures/
+*.log
+*.ipynb
+
+# --- training outputs ---
+checkpoints/
+dataset_cache/
