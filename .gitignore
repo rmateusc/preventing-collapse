@@ -234,3 +234,7 @@ figures/
 # --- training outputs ---
 checkpoints/
 dataset_cache/
+
+# --- local setup (scripts/setup_local.sh, scripts/launch_train.sh) ---
+/data/
+/logs/

@@ -29,6 +29,7 @@ from .utils.model_utils import RegressionHead, RegressionMLP
 from .attentive_pooler import AttentiveClassifier
 from .utils.train_utils import accuracy
 from .train import Trainer
+from preventing_collapse.tracking import init_run, group_from_checkpoint # [local] shared wandb setup
 from .videomae import vit_small_patch16_224, vit_base_patch16_224, vit_large_patch16_224, vit_huge_patch16_224
 
 class BaseFinetuner(Trainer, ABC):
@@ -98,10 +99,11 @@ class BaseFinetuner(Trainer, ABC):
     
     def train(self):
         run_name = self.cfg.ft.get("run_name", f"{self.cfg.dataset.name}-{self.cfg.dataset.num_frames}frames-{self.cfg.model.objective + '-FT' if not self.cfg.ft.get('not_from_embeddings', False) else 'supervised'}-{self.cfg.ft.task}{f'-randominit' if self.trained_model_path is None else ''}")
-        if self.rank == 0 and not self.cfg.dry_run:
-            wandb.init(project="physics-jepa",
-                name=run_name,
-                config=OmegaConf.to_container(self.cfg))
+        # [local] replaces upstream's wandb.init(project="physics-jepa", ...); rank 0 only.
+        # The group is the pretraining run's group, so the finetune run sits next to it.
+        self.tracker = init_run(self.cfg, job_type="finetune", name=run_name,
+                                group=group_from_checkpoint(self.trained_model_path, default=run_name),
+                                rank=self.rank, enabled=not self.cfg.dry_run)
         
         if self.cfg.ft.get("not_from_embeddings", False):
             encoder = self.get_encoder_and_raw_loaders()

@@ -17,6 +17,7 @@ import argparse
 
 from physics_jepa.data import WellDatasetForMPP
 from physics_jepa.attentive_pooler import AttentiveClassifier
+from preventing_collapse.tracking import init_run # [local] shared wandb setup
 from avit import build_avit
 from spatial_modules import SubsampledLinear
 from YParams import YParams
@@ -400,13 +401,15 @@ if __name__ == "__main__":
     
     wandb_run = None
     if rank == 0 and not args.dry_run:
-        wandb.init(
-            project="mpp-baseline",
+        # [local] replaces upstream's wandb.init(project="mpp-baseline", ...)
+        wandb_run = init_run(
+            config.params,
+            job_type="baseline",
             name=f"{config.params['dataset_name']}-full-finetuning",
-            config=config.params,
-            tags=["full-finetuning", "ddp", "parameter-estimation"]
-        )
-        wandb_run = wandb.run
+            group="mpp-baseline",
+            tags=["mpp", "full-finetuning", "ddp", "parameter-estimation"],
+            system_log_interval_s=30,
+        ).run
 
     state = torch.load(args.mpp_checkpoint_path)
 
