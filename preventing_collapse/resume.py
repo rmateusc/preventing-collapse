@@ -34,7 +34,7 @@ import torch
 import wandb
 from omegaconf import DictConfig, OmegaConf
 
-from .tracking import epoch_length
+from .tracking import epoch_length, git_info
 
 RESUME_FILE = "last.pt"
 PREV_FILE = "last.prev.pt"
@@ -226,12 +226,19 @@ class ResumableMixin:
     def _epoch_length(self):
         return epoch_length(len(self.train_loader), self.train_cfg)
 
+    def _git_at_start(self):
+        if getattr(self, "_git_info", None) is None:
+            info = git_info()
+            self._git_info = {k: info.get(k) for k in ("commit", "branch", "dirty")}
+        return self._git_info
+
     def _save_resume_checkpoint(self, epoch, step_in_epoch=None):
         components, optimizer, lr_scheduler, run_dir, grad_accum_steps = self._ckpt_refs
         if not run_dir.exists():  # same lazy creation as upstream, including its config.yaml
             run_dir.mkdir(parents=True)
             OmegaConf.save(self.cfg, run_dir / "config.yaml")
         run = wandb.run
+        scaler = getattr(self, "grad_scaler", None)
         state = {
             "format": 2,
             # step_in_epoch None: `epoch` is complete, training continues at epoch + 1.
@@ -247,10 +254,17 @@ class ResumableMixin:
                 c.__class__.__name__: {n: p.grad.detach().clone() for n, p in c.named_parameters() if p.grad is not None}
                 for c in components
             },
+            # fp16 (perf.amp): the pending gradients above are multiplied by the GradScaler's current scale
+            "grad_scale": 1.0 if scaler is None else float(scaler.get_scale()),
+            "grad_scaler": None if scaler is None else scaler.state_dict(),
+            "grad_scaler_skipped_steps": None if scaler is None else getattr(scaler, "skipped_steps", 0),
             "optimizer": optimizer.state_dict(),
             "lr_scheduler": None if lr_scheduler is None else {"idx": lr_scheduler.idx, "len": len(lr_scheduler.schedule)},
             "tracker": self.tracker.state_dict(),
-            "wandb": None if run is None else {"id": run.id, "name": run.name, "group": run.group, "project": run.project},
+            "wandb": None if run is None else {"id": run.id, "name": run.name, "group": run.group, "project": run.project,
+                                               "entity": run.entity, "url": run.url},
+            # which code wrote these weights (read by preventing_collapse.probe); taken once, at the first save
+            "git": self._git_at_start(),
             "config": OmegaConf.to_container(self.cfg, resolve=True),
         }
         final, prev, tmp = run_dir / RESUME_FILE, run_dir / PREV_FILE, run_dir / f"{RESUME_FILE}.tmp"
@@ -280,16 +294,31 @@ class ResumableMixin:
             raise ResumeError(
                 f"{path}: lr schedule had {sched['len']} updates, the current config gives "
                 f"{len(lr_scheduler.schedule)} (num_epochs / batch size / steps changed?)")
+        # Pending gradients are stored as the saving run held them: times its GradScaler scale (1 without
+        # fp16). Bring them to this run's scale, so a checkpoint moves freely between fp16 and other tiers.
+        scaler = getattr(self, "grad_scaler", None)
+        if scaler is not None and state.get("grad_scaler") is not None:
+            before = float(scaler.get_scale())
+            scaler.load_state_dict(state["grad_scaler"])   # scale, growth interval and growth counter of the saving run
+            scaler.skipped_steps = int(state.get("grad_scaler_skipped_steps") or 0)
+            print(f"grad scaler restored from the checkpoint: scale {float(scaler.get_scale()):g} (a fresh one would start at {before:g}), "
+                  f"{scaler.skipped_steps} skipped update(s) so far", flush=True)
+        scale_now = 1.0 if scaler is None else float(scaler.get_scale())
+        rescale = scale_now / float(state.get("grad_scale", 1.0))
         for component in components:
             name = component.__class__.__name__
             component.load_state_dict(state["components"][name])
             grads = state["grads"][name]
             for n, p in component.named_parameters():
-                p.grad = grads[n].to(p.device) if n in grads else None
+                p.grad = grads[n].to(p.device) * rescale if n in grads else None
         optimizer.load_state_dict(state["optimizer"])
         if sched is not None:
             lr_scheduler.idx = sched["idx"]
         self.tracker.load_state_dict(state.get("tracker", {}))
+        saved_perf, now_perf = (state.get("config") or {}).get("perf"), _plain(self.cfg).get("perf")
+        if saved_perf != now_perf:  # allowed: checkpoints are interchangeable between perf settings
+            print(f"note: the checkpoint was written with perf={saved_perf}, this run uses perf={now_perf}", flush=True)
+        perf_info = {"perf_changed": saved_perf != now_perf, "perf_at_save": saved_perf, "perf_now": now_perf}
         step_in_epoch = state.get("step_in_epoch")
         if step_in_epoch is None:
             start_epoch = state["epoch"] + 1
@@ -302,4 +331,6 @@ class ResumableMixin:
             self.tracker.epoch_step_offset = done
             self.train_loader = _ShortFirstEpoch(self.train_loader, remaining)
             print(f"resumed from {path}: finishing epoch {start_epoch} ({done} batches done, {remaining} left)", flush=True)
-        return start_epoch, {"checkpoint": str(path), "from_epoch": state["epoch"], "from_step_in_epoch": step_in_epoch, "wandb": state["wandb"]}
+        # goes into the wandb config as `resume` (ResumableMixin.on_train_start), including a change of perf tier
+        return start_epoch, {"checkpoint": str(path), "from_epoch": state["epoch"], "from_step_in_epoch": step_in_epoch,
+                             "wandb": state["wandb"], **perf_info}

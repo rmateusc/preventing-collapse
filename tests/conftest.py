@@ -22,5 +22,12 @@ def clean_wandb_env(monkeypatch, tmp_path):
         wandb.finish()
 
 
+@pytest.fixture(autouse=True)
+def probes_on_cpu(monkeypatch):
+    """The suite is CPU-only: the probe linear algebra must not pick up a GPU that happens to be there."""
+    from preventing_collapse import probe_eval
+    monkeypatch.setattr(probe_eval, "DEFAULT_DEVICE", "cpu")
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "no_reference: test does not need the upstream reference commit")

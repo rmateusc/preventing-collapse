@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Start JEPA pretraining on this machine: detached tmux session + thermal guard + .env.
 #
-#   scripts/launch_train.sh [--resume [auto|RUN_DIR|last.pt]] [--config FILE] [--session NAME] [key=value ...]
+#   scripts/launch_train.sh [--resume [auto|RUN_DIR|last.pt]] [--config FILE] [--session NAME]
+#                           [--entry MODULE] [key=value ...]
 #
 #   scripts/launch_train.sh                      # the full run with configs/train_activematter_fall26.yaml
 #   scripts/launch_train.sh --resume [same overrides]   # continue this run's newest checkpoint
 #   scripts/launch_train.sh train.num_epochs=1 +train.steps=200 train.run_name=smoke 'wandb.tags=[smoke]'
 #
 # Everything after the options is passed to `python -m preventing_collapse.train` as config overrides.
+# --entry MODULE runs another entry point with the same checks, guard and logging (it must accept
+# `CONFIG [args] --preflight`); scripts/launch_probe.sh uses it for preventing_collapse.probe.
 # Guard thresholds (deg C) can be changed with GUARD_HOT / GUARD_COOL / GUARD_KILL (default 90 / 86 / 94).
 # Before anything starts, the same start-up checks as the training run are executed in the foreground
 # (dataset, output path, resume checkpoint, wandb login when online), so mistakes show up here and
@@ -19,6 +22,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 config=configs/train_activematter_fall26.yaml
 session=jepa-train
+entry=preventing_collapse.train
 resume=()
 while (( $# )); do
     case "$1" in
@@ -27,7 +31,8 @@ while (( $# )); do
             else resume=(--resume auto); shift; fi ;;
         --config) config=$2; shift 2 ;;
         --session) session=$2; shift 2 ;;
-        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+        --entry) entry=$2; shift 2 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
@@ -53,9 +58,10 @@ apps=$(nvidia-smi --query-compute-apps=pid,name --format=csv,noheader 2>/dev/nul
 
 mkdir -p logs
 stamp=$(date +%Y-%m-%d_%H-%M-%S)
-log=logs/train_$stamp.log
+kind=${entry##*.}          # train, probe, ...: prefix of the log file
+log=logs/${kind}_$stamp.log
 guard_log=logs/guard_$stamp.log
-train_args=(-m preventing_collapse.train "$config" "$@" "${resume[@]}")
+train_args=(-m "$entry" "$config" "$@" "${resume[@]}")
 printf -v train_cmd '%q ' "$py" "${train_args[@]}"
 printf -v guard_cmd '%q ' scripts/thermal_guard.sh --hot "${GUARD_HOT:-90}" --cool "${GUARD_COOL:-86}" --kill "${GUARD_KILL:-94}" --log "$guard_log" --
 

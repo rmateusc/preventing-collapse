@@ -2,6 +2,9 @@ defaults:
   - dataset: active_matter
   - model: conv_small
   - ft: linear
+  # [local] speed options, all off here (= upstream behaviour). Tiers measured on the DGX Spark:
+  # override with `perf=gb10_safe` or `perf=gb10_fast`, or single flags (`perf.amp=bf16`). See README "Speed".
+  - perf: reference
 
 dataset:
   num_frames: 4
@@ -40,6 +43,10 @@ train:
 ft:
   task: "regression"
   use_attentive_pooling: false
+  # [local] what the linear / MLP head sees when attentive pooling is off: "mean" = the (128, 14, 14)
+  # feature map averaged over its positions (128 inputs), "flatten" = the whole map (25088 inputs).
+  # Upstream has no such choice and fails with a shape error; see README "Probing".
+  pooling: mean
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
   min_lr: 0

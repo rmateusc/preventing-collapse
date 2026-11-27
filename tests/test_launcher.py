@@ -34,6 +34,7 @@ def fake_repo(tmp_path, preflight_exit=0):
     bin_dir = tmp_path / "bin"
     make_stub(bin_dir / "tmux", f'if [[ $1 == has-session ]]; then exit 1; fi\nprintf "%s\\n" "$@" > {record}/tmux_args\n')
     make_stub(bin_dir / "nvidia-smi", "exit 0\n")
+    make_stub(bin_dir / "pgrep", "exit 1\n")   # hermetic: a thermal guard really running on this machine must not fail the test
     return repo, record, bin_dir
 
 

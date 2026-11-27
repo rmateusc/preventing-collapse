@@ -69,14 +69,23 @@ def covariance_stats(cov):
     }
 
 
+def _full_precision(x):
+    """Under autocast the hooked activations arrive in bf16 / fp16. Averaging 196 positions in half
+    precision loses the small differences between samples the pooled statistics are about, so
+    everything is upcast before any arithmetic."""
+    x = x.detach()
+    return x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+
+
 def to_rows(x):
     """(B, C, *spatial) -> (B*prod(spatial), C): the same token view the VICReg loss uses."""
-    return x.detach().movedim(1, -1).reshape(-1, x.shape[1])
+    x = _full_precision(x)
+    return x.movedim(1, -1).reshape(-1, x.shape[1])
 
 
 def to_pooled_rows(x):
     """(B, C, *spatial) -> (B, C): one spatially averaged vector per sample."""
-    x = x.detach()
+    x = _full_precision(x)
     return x if x.dim() == 2 else x.flatten(2).mean(-1)
 
 

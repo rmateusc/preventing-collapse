@@ -5,6 +5,7 @@ Same arguments and same training computation as upstream's `python -m physics_je
   - loads `.env` from the repository root (dataset path, output paths, optional WANDB_* overrides);
   - `--resume auto|<run dir>|<last.pt>` to continue from the last checkpoint;
   - an optional top-level `seed` in the config (see `seed_everything`);
+  - the opt-in speed settings of the `perf:` config section (see `preventing_collapse/perf.py`);
   - checks before anything heavy starts (dataset present, out_path writable, wandb login when
     online, resume checkpoint valid); `--preflight` runs only these and exits.
 
@@ -31,11 +32,12 @@ from omegaconf import OmegaConf  # noqa: E402
 from physics_jepa.train_jepa import JepaTrainer  # noqa: E402
 from physics_jepa.utils.hydra import compose  # noqa: E402
 
+from .perf import PerfMixin  # noqa: E402
 from .resume import ResumableMixin, ResumeError, find_resume_checkpoint  # noqa: E402
 from .tracking import check_writable, resolve_wandb_settings  # noqa: E402
 
 
-class ResumableJepaTrainer(ResumableMixin, JepaTrainer):
+class ResumableJepaTrainer(ResumableMixin, PerfMixin, JepaTrainer):
     pass
 
 
