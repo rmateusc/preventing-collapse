@@ -29,6 +29,7 @@ from .utils.model_utils import RegressionHead, RegressionMLP
 from .attentive_pooler import AttentiveClassifier
 from .utils.train_utils import accuracy
 from .train import Trainer
+from preventing_collapse.tracking import init_run, group_from_checkpoint # [local] shared wandb setup
 from .videomae import vit_small_patch16_224, vit_base_patch16_224, vit_large_patch16_224, vit_huge_patch16_224
 
 class BaseFinetuner(Trainer, ABC):
@@ -98,16 +99,18 @@ class BaseFinetuner(Trainer, ABC):
     
     def train(self):
         run_name = self.cfg.ft.get("run_name", f"{self.cfg.dataset.name}-{self.cfg.dataset.num_frames}frames-{self.cfg.model.objective + '-FT' if not self.cfg.ft.get('not_from_embeddings', False) else 'supervised'}-{self.cfg.ft.task}{f'-randominit' if self.trained_model_path is None else ''}")
-        if self.rank == 0 and not self.cfg.dry_run:
-            wandb.init(project="physics-jepa",
-                name=run_name,
-                config=OmegaConf.to_container(self.cfg))
+        # [local] replaces upstream's wandb.init(project="physics-jepa", ...); rank 0 only.
+        # The group is the pretraining run's group, so the finetune run sits next to it.
+        self.tracker = init_run(self.cfg, job_type=getattr(self, "job_type", "finetune"), name=run_name,
+                                group=group_from_checkpoint(self.trained_model_path, default=run_name),
+                                rank=self.rank, enabled=not self.cfg.dry_run)
         
         if self.cfg.ft.get("not_from_embeddings", False):
             encoder = self.get_encoder_and_raw_loaders()
             model_components = [encoder]
         else:
             train_dataset, train_labels, val_dataset, val_labels = self.get_embeddings()
+            self.embedding_shape = tuple(train_dataset.shape[1:]) # [local] used by create_head when ft.pooling=flatten
             train_dataset = EmbeddingsDataset(train_dataset, train_labels)
             val_dataset = EmbeddingsDataset(val_dataset, val_labels)
             self.train_loader = torch.utils.data.DataLoader(
@@ -281,6 +284,11 @@ class BaseFinetuner(Trainer, ABC):
 
                 # make sure not to allocate a more rows in the hdf5 dataset than dataset size
                 train_dataset_size = train_batches_per_epoch * self.train_cfg.batch_size if 'num_train_steps' in self.train_cfg else len(self.train_loader.dataset)
+                # [local] upstream bug: the train loader has drop_last=True, so only len(loader) * batch_size rows are
+                # ever written; sizing the file for the whole dataset left all-zero embeddings with all-zero labels
+                # (= the label mean) at the end, and the probe trained on them.
+                if getattr(self.train_loader, 'drop_last', False):
+                    train_dataset_size = min(train_dataset_size, len(self.train_loader) * self.train_loader.batch_size)
                 if not isinstance(self.train_loader.dataset, IterableDataset):
                     assert train_dataset_size <= len(self.train_loader.dataset), "num_train_examples is greater than the size of the train dataset"
                 for i, batch in tqdm(enumerate(self.train_loader), desc="train embeddings", total=train_batches_per_epoch):
@@ -487,6 +495,13 @@ class JepaFinetuner(BaseFinetuner):
     
     def create_head(self, metadata):
         embed_dim = self.cfg.model.dims[-1]
+        # [local] upstream bug: the linear / MLP heads are built with in_dim=embed_dim but receive the flattened
+        # (C, H, W) feature map, i.e. C*H*W values, which fails with a shape error. ft.pooling selects what the
+        # head sees: "mean" (default; _model_inference averages over the spatial positions, in_dim = C) or
+        # "flatten" (the whole map, in_dim = C*H*W).
+        head_in_dim = embed_dim
+        if self.cfg.ft.get("pooling", "mean") == "flatten" and getattr(self, "embedding_shape", None):
+            head_in_dim = int(np.prod(self.embedding_shape))
 
         if self.cfg.ft.get("use_attentive_pooling", False):
             # Use attentive pooling
@@ -511,13 +526,13 @@ class JepaFinetuner(BaseFinetuner):
             if self.cfg.ft.task == "regression":
                 if self.cfg.ft.head_type == "linear":
                     head = RegressionHead(
-                        in_dim=embed_dim,
+                        in_dim=head_in_dim, # [local] was embed_dim
                         out_dim=len(metadata.constant_scalar_names),
                         flatten_first=True
                     )
                 elif self.cfg.ft.head_type == "mlp":
                     head = RegressionMLP(
-                        in_dim=embed_dim,
+                        in_dim=head_in_dim, # [local] was embed_dim
                         out_dim=len(metadata.constant_scalar_names),
                         flatten_first=True,
                         add_dropout=self.cfg.ft.get("add_dropout", False),
@@ -525,7 +540,7 @@ class JepaFinetuner(BaseFinetuner):
                     )
             elif "classification" in self.cfg.ft.task:
                 head = RegressionHead(
-                    in_dim=embed_dim,
+                    in_dim=head_in_dim, # [local] was embed_dim
                     out_dim=self.cfg.ft.num_classes,
                     flatten_first=True,
                     add_dropout=self.cfg.ft.get("add_dropout", False),
@@ -539,6 +554,8 @@ class JepaFinetuner(BaseFinetuner):
             if self.cfg.ft.get("use_attentive_pooling", False):
                 # reshape to (batch_size, num_tokens, embed_dim)
                 enc_ctx = rearrange(enc_ctx, 'b c h w -> b (h w) c')
+            elif self.cfg.ft.get("pooling", "mean") == "mean":
+                enc_ctx = enc_ctx.flatten(2).mean(-1) # [local] (B, C, H, W) -> (B, C), see create_head
             # Check for NaN values in the encoded context
             if torch.isnan(enc_ctx).any():
                 raise ValueError(f"NaN values detected in encoded context. Shape: {enc_ctx.shape}, NaN count: {torch.isnan(enc_ctx).sum()}")

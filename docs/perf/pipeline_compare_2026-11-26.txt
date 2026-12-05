@@ -1,0 +1,224 @@
+runs (first = base):
+  active_matter-4frames-cnn-jepa-perf-check-reference[h482qkvh]
+      perf={"depthwise3d": "native", "depthwise3d_group_width": 1, "amp": "none", "channels_last": false, "cudnn_benchmark": false, "cudnn_tf32": null, "matmul_precision": null, "compile": false} seed=0 class=a
+  active_matter-4frames-cnn-jepa-perf-check-safe[625irmm2]
+      perf={"depthwise3d": "conv2d", "depthwise3d_group_width": 1, "amp": "none", "channels_last": false, "cudnn_benchmark": false, "cudnn_tf32": null, "matmul_precision": null, "compile": false} seed=0 class=b
+  active_matter-4frames-cnn-jepa-perf-check-fast[xji8qhat]
+      perf={"depthwise3d": "conv2d", "depthwise3d_group_width": 4, "amp": "bf16", "channels_last": false, "cudnn_benchmark": false, "cudnn_tf32": null, "matmul_precision": null, "compile": false} seed=0 class=c
+  active_matter-4frames-cnn-jepa-perf-check-fast-compile[tq2847bx]
+      perf={"depthwise3d": "conv2d", "depthwise3d_group_width": 4, "amp": "bf16", "channels_last": false, "cudnn_benchmark": false, "cudnn_tf32": null, "matmul_precision": null, "compile": true} seed=0 class=c
+  active_matter-4frames-cnn-jepa-perf-check-fast-fp16[23aua175]
+      perf={"depthwise3d": "conv2d", "depthwise3d_group_width": 4, "amp": "fp16", "channels_last": false, "cudnn_benchmark": false, "cudnn_tf32": null, "matmul_precision": null, "compile": true} seed=0 class=c
+
+metrics at identical steps (value; relative difference to the base in brackets)
+
+train/loss
+  step      0       26.6222       26.6222 [ 0.0e+00]       26.6214 [ 2.8e-05]       26.6213 [ 3.3e-05]       26.6223 [ 3.9e-06]
+  step     25       24.3949       24.3949 [ 0.0e+00]       24.3943 [ 2.3e-05]       24.3939 [ 4.0e-05]       24.3949 [ 3.9e-07]
+  step     50       23.6398       23.6398 [ 1.6e-07]       23.6391 [ 2.8e-05]       23.6403 [ 2.2e-05]       23.6399 [ 6.2e-06]
+  step     75       22.7652       22.7652 [ 1.7e-07]       22.7654 [ 1.0e-05]       22.7656 [ 2.1e-05]       22.7651 [ 2.4e-06]
+  step    100       22.2063       22.2063 [ 3.4e-07]       22.2072 [ 4.3e-05]       22.2067 [ 2.0e-05]       22.2062 [ 4.4e-06]
+  step    125       21.9595       21.9595 [ 0.0e+00]       21.9602 [ 3.3e-05]       21.9606 [ 5.0e-05]       21.9596 [ 6.1e-06]
+  max rel diff:                     [ 3.4e-07]               [ 4.3e-05]               [ 5.0e-05]               [ 6.2e-06]
+
+train/repr_loss
+  step      0      0.386388      0.386388 [ 0.0e+00]      0.386234 [ 4.0e-04]      0.386242 [ 3.8e-04]      0.386388 [ 1.4e-06]
+  step     25       0.43454       0.43454 [ 2.7e-07]      0.434569 [ 6.7e-05]      0.434638 [ 2.3e-04]      0.434543 [ 7.1e-06]
+  step     50      0.559911      0.559912 [ 4.3e-07]      0.559813 [ 1.8e-04]      0.559929 [ 3.2e-05]      0.559933 [ 3.8e-05]
+  step     75      0.587744      0.587744 [ 0.0e+00]      0.587653 [ 1.5e-04]      0.587639 [ 1.8e-04]      0.587749 [ 8.6e-06]
+  step    100      0.574002      0.574003 [ 3.1e-07]      0.573992 [ 1.8e-05]      0.573829 [ 3.0e-04]      0.573994 [ 1.4e-05]
+  step    125      0.553574      0.553575 [ 3.2e-07]      0.553453 [ 2.2e-04]      0.553449 [ 2.3e-04]      0.553567 [ 1.3e-05]
+  max rel diff:                     [ 4.3e-07]               [ 4.0e-04]               [ 3.8e-04]               [ 3.8e-05]
+
+train/std_loss
+  step      0      0.640944      0.640944 [ 0.0e+00]      0.640931 [ 2.1e-05]      0.640927 [ 2.6e-05]      0.640947 [ 4.6e-06]
+  step     25      0.577834      0.577834 [ 1.0e-07]      0.577814 [ 3.4e-05]       0.57778 [ 9.2e-05]      0.577832 [ 3.2e-06]
+  step     50      0.501317      0.501317 [ 1.2e-07]      0.501329 [ 2.5e-05]      0.501272 [ 8.9e-05]      0.501305 [ 2.4e-05]
+  step     75      0.482039      0.482039 [ 2.5e-07]      0.482048 [ 1.9e-05]      0.482067 [ 5.9e-05]      0.482033 [ 1.1e-05]
+  step    100      0.487382      0.487382 [ 0.0e+00]      0.487384 [ 4.6e-06]      0.487479 [ 2.0e-04]      0.487387 [ 1.1e-05]
+  step    125      0.499376      0.499376 [ 2.4e-07]      0.499473 [ 1.9e-04]      0.499466 [ 1.8e-04]      0.499381 [ 8.7e-06]
+  max rel diff:                     [ 2.5e-07]               [ 1.9e-04]               [ 2.0e-04]               [ 2.4e-05]
+
+train/cov_loss
+  step      0      0.105814      0.105814 [ 0.0e+00]       0.10586 [ 4.4e-04]      0.105862 [ 4.5e-04]      0.105808 [ 6.2e-05]
+  step     25      0.206218      0.206218 [ 0.0e+00]      0.206304 [ 4.2e-04]      0.206702 [ 2.3e-03]      0.206256 [ 1.9e-04]
+  step     50       1.23363       1.23363 [ 1.8e-06]       1.23315 [ 3.9e-04]       1.23476 [ 9.2e-04]       1.23393 [ 2.4e-04]
+  step     75       1.15406       1.15406 [ 1.5e-06]       1.15409 [ 2.2e-05]       1.15383 [ 2.0e-04]       1.15413 [ 6.1e-05]
+  step    100      0.781497      0.781496 [ 1.7e-06]      0.781946 [ 5.7e-04]       0.77995 [ 2.0e-03]      0.781348 [ 1.9e-04]
+  step    125      0.438656      0.438658 [ 5.0e-06]      0.437193 [ 3.3e-03]       0.43753 [ 2.6e-03]      0.438641 [ 3.3e-05]
+  max rel diff:                     [ 5.0e-06]               [ 3.3e-03]               [ 2.6e-03]               [ 2.4e-04]
+
+train/grad_norm
+  step      0      0.512287      0.512287 [ 0.0e+00]      0.511602 [ 1.3e-03]      0.511608 [ 1.3e-03]      0.512266 [ 4.1e-05]
+  step     50       7.28299       7.28299 [ 5.2e-07]       7.29038 [ 1.0e-03]       7.28325 [ 3.6e-05]       7.28362 [ 8.7e-05]
+  step     75       26.7607       26.7607 [ 2.8e-06]       26.7271 [ 1.3e-03]       26.7724 [ 4.4e-04]       26.7666 [ 2.2e-04]
+  step    100       14.6021        14.602 [ 7.9e-06]       14.6418 [ 2.7e-03]       14.5513 [ 3.5e-03]       14.5916 [ 7.2e-04]
+  max rel diff:                     [ 7.9e-06]               [ 2.7e-03]               [ 3.5e-03]               [ 7.2e-04]
+
+repr/train/ctx/std_mean
+  step      0      0.542004      0.542004 [ 0.0e+00]      0.542024 [ 3.8e-05]      0.542031 [ 5.0e-05]      0.541997 [ 1.2e-05]
+  step     25      0.607571      0.607571 [ 8.7e-10]      0.607583 [ 2.0e-05]      0.607601 [ 4.9e-05]      0.607571 [ 2.4e-07]
+  step     50      0.663463      0.663463 [ 2.6e-07]      0.663407 [ 8.4e-05]      0.663444 [ 2.8e-05]      0.663469 [ 9.4e-06]
+  step     75      0.663257      0.663257 [ 1.9e-07]      0.663236 [ 3.1e-05]      0.663174 [ 1.3e-04]      0.663253 [ 6.7e-06]
+  step    100      0.659376      0.659376 [ 2.7e-07]      0.659363 [ 2.0e-05]      0.659332 [ 6.6e-05]      0.659362 [ 2.0e-05]
+  step    125      0.655974      0.655974 [ 5.9e-07]      0.655948 [ 3.9e-05]      0.655948 [ 3.9e-05]      0.655964 [ 1.5e-05]
+  max rel diff:                     [ 5.9e-07]               [ 8.4e-05]               [ 1.3e-04]               [ 2.0e-05]
+
+repr/train/ctx/erank
+  step      0       95.6932       95.6932 [ 0.0e+00]       95.6878 [ 5.6e-05]       95.6863 [ 7.2e-05]       95.6937 [ 5.2e-06]
+  step     25       93.3849       93.3849 [ 5.6e-08]        93.378 [ 7.4e-05]       93.3539 [ 3.3e-04]       93.3833 [ 1.7e-05]
+  step     50       69.7073       69.7074 [ 1.3e-06]       69.7318 [ 3.5e-04]       69.7064 [ 1.3e-05]       69.7019 [ 7.7e-05]
+  step     75       82.1882       82.1882 [ 1.1e-07]       82.1991 [ 1.3e-04]        82.222 [ 4.1e-04]       82.1902 [ 2.4e-05]
+  step    100       90.4746       90.4745 [ 1.3e-06]       90.5056 [ 3.4e-04]       90.5057 [ 3.4e-04]       90.4767 [ 2.4e-05]
+  step    125       93.4502         93.45 [ 1.2e-06]       93.4681 [ 1.9e-04]       93.4678 [ 1.9e-04]       93.4511 [ 1.0e-05]
+  max rel diff:                     [ 1.3e-06]               [ 3.5e-04]               [ 4.1e-04]               [ 7.7e-05]
+
+repr/train/pred/std_mean
+  step      0      0.176156      0.176156 [ 0.0e+00]      0.176169 [ 7.2e-05]      0.176171 [ 8.6e-05]      0.176155 [ 9.7e-06]
+  step     25      0.234444      0.234444 [ 4.6e-07]      0.234473 [ 1.3e-04]      0.234495 [ 2.2e-04]      0.234447 [ 1.6e-05]
+  step     50       0.37241       0.37241 [ 1.5e-07]      0.372362 [ 1.3e-04]      0.372438 [ 7.6e-05]      0.372445 [ 9.4e-05]
+  step     75      0.371848      0.371847 [ 3.7e-06]      0.371882 [ 9.1e-05]      0.371666 [ 4.9e-04]      0.371846 [ 4.4e-06]
+  step    100      0.349717      0.349717 [ 6.9e-07]      0.349507 [ 6.0e-04]      0.349554 [ 4.6e-04]      0.349716 [ 2.8e-06]
+  step    125       0.32627      0.326271 [ 8.2e-07]       0.32608 [ 5.8e-04]      0.326123 [ 4.5e-04]      0.326275 [ 1.4e-05]
+  max rel diff:                     [ 3.7e-06]               [ 6.0e-04]               [ 4.9e-04]               [ 9.4e-05]
+
+repr/train/pred/erank
+  step      0        99.912        99.912 [ 0.0e+00]       99.9035 [ 8.5e-05]       99.9031 [ 8.9e-05]       99.9121 [ 1.5e-06]
+  step     25       73.2999       73.2999 [ 2.0e-07]        73.259 [ 5.6e-04]       73.2486 [ 7.0e-04]       73.2967 [ 4.4e-05]
+  step     50       17.9564       17.9563 [ 6.0e-06]       17.9482 [ 4.6e-04]       17.9405 [ 8.9e-04]       17.9522 [ 2.3e-04]
+  step     75       23.1687       23.1689 [ 7.3e-06]       23.1432 [ 1.1e-03]       23.1841 [ 6.6e-04]       23.1704 [ 7.0e-05]
+  step    100        34.619       34.6188 [ 7.5e-06]       34.6983 [ 2.3e-03]       34.6606 [ 1.2e-03]       34.6173 [ 5.0e-05]
+  step    125       45.3299       45.3295 [ 8.2e-06]       45.4213 [ 2.0e-03]       45.3938 [ 1.4e-03]       45.3259 [ 8.9e-05]
+  max rel diff:                     [ 8.2e-06]               [ 2.3e-03]               [ 1.4e-03]               [ 2.3e-04]
+
+val/loss
+  step    150       22.0429       22.0429 [ 1.7e-07]       22.0433 [ 2.0e-05]       22.0441 [ 5.6e-05]       22.0429 [ 3.5e-07]
+  max rel diff:                     [ 1.7e-07]               [ 2.0e-05]               [ 5.6e-05]               [ 3.5e-07]
+
+val/repr_loss
+  step    150      0.559908      0.559908 [ 1.1e-07]      0.559808 [ 1.8e-04]      0.559784 [ 2.2e-04]      0.559904 [ 6.9e-06]
+  max rel diff:                     [ 1.1e-07]               [ 1.8e-04]               [ 2.2e-04]               [ 6.9e-06]
+
+val/std_loss
+  step    150       0.49694       0.49694 [ 6.0e-08]      0.497015 [ 1.5e-04]      0.497031 [ 1.8e-04]      0.496939 [ 1.6e-06]
+  max rel diff:                     [ 6.0e-08]               [ 1.5e-04]               [ 1.8e-04]               [ 1.6e-06]
+
+val/cov_loss
+  step    150      0.522732      0.522732 [ 9.1e-07]      0.521547 [ 2.3e-03]      0.521655 [ 2.1e-03]      0.522748 [ 3.0e-05]
+  max rel diff:                     [ 9.1e-07]               [ 2.3e-03]               [ 2.1e-03]               [ 3.0e-05]
+
+repr/val/ctx/std_mean
+  step    150      0.662246      0.662246 [ 9.0e-09]      0.662235 [ 1.6e-05]      0.662203 [ 6.5e-05]      0.662239 [ 1.1e-05]
+  max rel diff:                     [ 9.0e-09]               [ 1.6e-05]               [ 6.5e-05]               [ 1.1e-05]
+
+repr/val/ctx/erank
+  step    150       93.8865       93.8866 [ 1.1e-06]       93.9088 [ 2.4e-04]       93.9149 [ 3.0e-04]       93.8885 [ 2.0e-05]
+  max rel diff:                     [ 1.1e-06]               [ 2.4e-04]               [ 3.0e-04]               [ 2.0e-05]
+
+repr/val/ctx/corr_offdiag_abs
+  step    150     0.0665114     0.0665112 [ 2.1e-06]      0.066461 [ 7.6e-04]     0.0664427 [ 1.0e-03]     0.0665091 [ 3.4e-05]
+  max rel diff:                     [ 2.1e-06]               [ 7.6e-04]               [ 1.0e-03]               [ 3.4e-05]
+
+repr/val_pooled/ctx/std_mean
+  step    150     0.0477781     0.0477782 [ 4.9e-07]     0.0477756 [ 5.4e-05]     0.0477722 [ 1.2e-04]     0.0477767 [ 3.0e-05]
+  max rel diff:                     [ 4.9e-07]               [ 5.4e-05]               [ 1.2e-04]               [ 3.0e-05]
+
+repr/val_pooled/ctx/erank
+  step    150       81.4244       81.4245 [ 1.1e-06]       81.4754 [ 6.3e-04]       81.4817 [ 7.0e-04]       81.4327 [ 1.0e-04]
+  max rel diff:                     [ 1.1e-06]               [ 6.3e-04]               [ 7.0e-04]               [ 1.0e-04]
+
+repr/val_pooled/pred/erank
+  step    150       13.1734       13.1733 [ 4.7e-06]       13.2435 [ 5.3e-03]       13.2357 [ 4.7e-03]       13.1757 [ 1.8e-04]
+  max rel diff:                     [ 4.7e-06]               [ 5.3e-03]               [ 4.7e-03]               [ 1.8e-04]
+
+throughput and system (median over the report rows after the first; last value for totals)
+  active_matter-4frames-cnn-jepa-perf-check-reference[h482qkvh]
+      perf/step_time_s                   3.327
+      perf/steps_per_s                   0.3006
+      perf/samples_per_s                 2.405
+      perf/data_frac                     0.008399
+      val/time_s                         164
+      sys/cuda_max_mem_allocated_gb      12.32
+      sys/cpu_zone_peak_run_c            60.8
+      sys/guard_pauses_total             0
+      sys/guard_paused_s_total           0
+      gpu_power_w_median                 11.69
+      gpu_power_w_max                    12.19
+      gpu_util_pct_median                96
+      gpu_util_pct_max                   96
+      gpu_temp_c_median                  55
+      gpu_temp_c_max                     58
+      cpu_pct_median                     5.192
+      cpu_pct_max                        5.967
+  active_matter-4frames-cnn-jepa-perf-check-safe[625irmm2]
+      perf/step_time_s                   2.218
+      perf/steps_per_s                   0.4508
+      perf/samples_per_s                 3.606
+      perf/data_frac                     0.007552
+      val/time_s                         169.3
+      sys/cuda_max_mem_allocated_gb      12.32
+      sys/cpu_zone_peak_run_c            62.7
+      sys/guard_pauses_total             0
+      sys/guard_paused_s_total           0
+      gpu_power_w_median                 11.5
+      gpu_power_w_max                    11.72
+      gpu_util_pct_median                96
+      gpu_util_pct_max                   96
+      gpu_temp_c_median                  58
+      gpu_temp_c_max                     60
+      cpu_pct_median                     5.316
+      cpu_pct_max                        6.058
+  active_matter-4frames-cnn-jepa-perf-check-fast[xji8qhat]
+      perf/step_time_s                   1.121
+      perf/steps_per_s                   0.8922
+      perf/samples_per_s                 7.137
+      perf/data_frac                     0.008406
+      val/time_s                         97.93
+      sys/cuda_max_mem_allocated_gb      7.362
+      sys/cpu_zone_peak_run_c            64.7
+      sys/guard_pauses_total             0
+      sys/guard_paused_s_total           0
+      gpu_power_w_median                 10.94
+      gpu_power_w_max                    11.09
+      gpu_util_pct_median                96
+      gpu_util_pct_max                   96
+      gpu_temp_c_median                  60
+      gpu_temp_c_max                     61
+      cpu_pct_median                     5.644
+      cpu_pct_max                        6.501
+  active_matter-4frames-cnn-jepa-perf-check-fast-compile[tq2847bx]
+      perf/step_time_s                   0.6242
+      perf/steps_per_s                   1.602
+      perf/samples_per_s                 12.82
+      perf/data_frac                     0.01056
+      val/time_s                         68.35
+      sys/cuda_max_mem_allocated_gb      6.037
+      sys/cpu_zone_peak_run_c            63.7
+      sys/guard_pauses_total             0
+      sys/guard_paused_s_total           0
+      gpu_power_w_median                 9.418
+      gpu_power_w_max                    11.45
+      gpu_util_pct_median                86
+      gpu_util_pct_max                   96
+      gpu_temp_c_median                  58
+      gpu_temp_c_max                     60
+      cpu_pct_median                     5.062
+      cpu_pct_max                        5.483
+  active_matter-4frames-cnn-jepa-perf-check-fast-fp16[23aua175]
+      perf/step_time_s                   0.6269
+      perf/steps_per_s                   1.595
+      perf/samples_per_s                 12.76
+      perf/data_frac                     0.009475
+      val/time_s                         91.45
+      sys/cuda_max_mem_allocated_gb      6.037
+      sys/cpu_zone_peak_run_c            61.7
+      sys/guard_pauses_total             0
+      sys/guard_paused_s_total           0
+      gpu_power_w_median                 8.799
+      gpu_power_w_max                    11.35
+      gpu_util_pct_median                74
+      gpu_util_pct_max                   96
+      gpu_temp_c_median                  56
+      gpu_temp_c_max                     58
+      cpu_pct_median                     4.81
+      cpu_pct_max                        6.254

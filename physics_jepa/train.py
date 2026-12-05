@@ -24,8 +24,11 @@ from .utils.misc import distprint
 from .utils.train_utils import ddp_setup, gather_losses_and_report
 from .utils.model_summary import summarize_convs
 from .attentive_pooler import AttentiveClassifier
+from preventing_collapse.tracking import init_run, RunTracker # [local] shared wandb setup + metric hooks
 
 class Trainer:
+    tracker = RunTracker(None) # [local] inert until train() calls init_run
+
     def __init__(self, cfg, stage="train"):
         self.cfg = cfg
         self.train_cfg = cfg[stage]
@@ -71,10 +74,9 @@ class Trainer:
         run_name = f"{self.cfg.dataset.name}-{self.cfg.dataset.num_frames}frames-{self.cfg.model.name}-{self.cfg.model.objective}"
         if self.train_cfg.get("run_name", None) is not None:
             run_name = f"{run_name}-{self.train_cfg.run_name}"
-        if self.rank == 0 and not self.cfg.dry_run:
-            wandb.init(project="physics-jepa" if 'seed' not in self.cfg.out_path else "physics-jepa-seeds",
-                name=run_name,
-                config=OmegaConf.to_container(self.cfg))
+        # [local] replaces upstream's wandb.init(project="physics-jepa" | "physics-jepa-seeds", ...); rank 0 only
+        self.tracker = init_run(self.cfg, job_type="pretrain", name=run_name, group=run_name,
+                                rank=self.rank, enabled=not self.cfg.dry_run)
 
         self.training_loop(model_components, loss_fn, optimizer, run_name)
 
@@ -122,10 +124,13 @@ class Trainer:
         date_str = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
         out_path = Path(self.cfg.out_path) / f"{run_name}_{date_str}"
 
+        # [local hook] returns the epoch to start from (0 unless a subclass resumes from a checkpoint)
+        start_epoch = self.on_train_start(model_components, optimizer, lr_scheduler, out_path, grad_accum_steps)
+
         if self.rank == 0:
-            epochs = tqdm(range(self.train_cfg.num_epochs))
+            epochs = tqdm(range(start_epoch, self.train_cfg.num_epochs))
         else:
-            epochs = range(self.train_cfg.num_epochs)
+            epochs = range(start_epoch, self.train_cfg.num_epochs)
 
         for epoch in epochs:
             if self.train_cfg.get("not_from_embeddings", False): # compute embeddings at each epoch
@@ -141,6 +146,7 @@ class Trainer:
 
             for i, batch in enumerate(self.train_loader):
                 i += self.train_cfg.get("start_step", 0) # add start step to the global step count
+                self.tracker.on_step_start(epoch, i) # [local]
 
                 pred, loss_dict = self.step(batch, model_components, loss_fn, self.rank, log=(i == 0 and epoch % 10 == 0))
                 if i == 0:
@@ -172,6 +178,7 @@ class Trainer:
                     distprint(f"step {i}", local_rank=self.rank)
                     current_lr = lr_scheduler.get_last_lr()[0] if lr_scheduler is not None else self.train_cfg.lr
                     other_metrics = {'train/lr': current_lr, 'train/epoch': epoch}
+                    other_metrics.update(self.tracker.train_metrics(epoch, i)) # [local]
                     gather_losses_and_report(epoch_losses_dict, other_metrics, self.rank, self.world_size, split='train', num_steps=self.train_cfg.report_every, dry_run=self.cfg.dry_run)
                     epoch_losses_dict = defaultdict(list)
 
@@ -195,6 +202,8 @@ class Trainer:
                             torch.save(component.state_dict(), out_path / f"{component.__class__.__name__}_step{i}.pth")
                         print(f"checkpoint at step {i} saved to {out_path}")
 
+                self.on_step_end(epoch, i) # [local hook]
+
                 if self.train_cfg.get("steps", None) is not None and i > self.train_cfg.steps:
                     break
 
@@ -212,6 +221,8 @@ class Trainer:
                     OmegaConf.save(self.cfg, cfg_path)
                 for i, component in enumerate(model_components):
                     torch.save(component.state_dict(), out_path / f"{component.__class__.__name__}_{epoch}.pth")
+
+            self.on_epoch_end(epoch) # [local hook]
 
         distprint(f"all checkpoints saved to {out_path}", local_rank=self.rank)
 
@@ -274,7 +285,7 @@ class Trainer:
         torch.cuda.empty_cache()
         gc.collect()
 
-        val_losses_dict = gather_losses_and_report(val_losses_dict, {'val/epoch': epoch}, self.rank, self.world_size, split='val', dry_run=self.cfg.dry_run)
+        val_losses_dict = gather_losses_and_report(val_losses_dict, {'val/epoch': epoch, **self.tracker.val_metrics(epoch)}, self.rank, self.world_size, split='val', dry_run=self.cfg.dry_run)
 
         return val_losses_dict
 
@@ -361,6 +372,17 @@ class Trainer:
                 component = component.to(self.rank)
 
         return model_components, loss_fn
+
+    # ---- [local hooks] not in upstream; extended by preventing_collapse/resume.py ----
+    def on_train_start(self, model_components, optimizer, lr_scheduler, out_path, grad_accum_steps):
+        self.tracker.on_train_start(self, model_components, optimizer, lr_scheduler, out_path, grad_accum_steps)
+        return 0 # epoch to start from
+
+    def on_step_end(self, epoch, i):
+        self.tracker.on_step_end(epoch, i)
+
+    def on_epoch_end(self, epoch):
+        self.tracker.on_epoch_end(epoch)
 
     def time_to_completion(self, start_time, i, total_steps):
         steps_per_sec = (i + 1) / (datetime.datetime.now() - start_time).total_seconds()

@@ -9,6 +9,7 @@ from physics_jepa.utils.model_utils import CosineLRScheduler
 from physics_jepa.data import DISCOLatentDataset
 from physics_jepa.utils.data_utils import normalize_labels
 from physics_jepa.attentive_pooler import AttentiveClassifier
+from preventing_collapse.tracking import init_run # [local] shared wandb setup
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--data_path", type=str, required=True)
@@ -81,7 +82,9 @@ lr_scheduler = CosineLRScheduler(
     warmup_epochs=2,
 )
 
-wandb.init(project="disco-inference", name=data_path.name)
+# [local] replaces upstream's wandb.init(project="disco-inference", name=data_path.name)
+init_run(job_type="baseline", name=data_path.name, group="disco-inference", tags=["disco"],
+         extra_config={"data_path": str(data_path)}, system_log_interval_s=30)
 
 for epoch in range(NUM_EPOCHS):
     head.train()

@@ -1,0 +1,17 @@
+# "Fast" tier for the DGX Spark (GB10): fp16 autocast of the encoder / predictor with a GradScaler (the
+# loss itself stays in fp32), the depthwise 3D convs as 4-channel-wide cuDNN groups, and torch.compile
+# of the forward passes. Numerics class c: a different arithmetic. Select with `perf=gb10_fast`.
+#   perf=gb10_fast perf.compile=false   no start-up compilation (1-2 minutes), 1.8x slower steps
+#   perf=gb10_fast perf.amp=bf16        same speed, no GradScaler; its gradient error is 10x larger and
+#                                       SYSTEMATIC in collapsed states: not for collapse experiments
+# Evidence and limits: README "Speed".
+depthwise3d: conv2d
+depthwise3d_group_width: 4
+amp: fp16
+channels_last: false
+cudnn_benchmark: false
+cudnn_tf32: null
+matmul_precision: null
+compile: true
+amp_init_scale: null        # fp16 only: GradScaler start; null = 65536 * gradient-accumulation steps / 4
+amp_growth_interval: 2000   # fp16 only: clean optimizer updates between doublings of the scale

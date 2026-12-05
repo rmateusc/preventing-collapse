@@ -32,4 +32,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["physics_jepa*"]
+include = ["physics_jepa*", "preventing_collapse*"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

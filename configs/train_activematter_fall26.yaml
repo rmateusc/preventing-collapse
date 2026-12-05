@@ -2,6 +2,9 @@ defaults:
   - dataset: active_matter
   - model: conv_small
   - ft: linear
+  # [local] speed options, all off here (= upstream behaviour). Tiers measured on the DGX Spark:
+  # override with `perf=gb10_safe` or `perf=gb10_fast`, or single flags (`perf.amp=bf16`). See README "Speed".
+  - perf: reference
 
 dataset:
   num_frames: 4
@@ -17,6 +20,10 @@ train:
   target_global_batch_size: 256
   report_every: 100
   save_every: 2
+  # [local] also write the resumable <run dir>/last.pt every this many steps (it is always written at
+  # the end of each epoch). ~100 steps is 5-6 min on the DGX Spark. null = end of epoch only.
+  # Read by preventing_collapse/resume.py; does not affect the upstream weight files above.
+  resume_save_every_steps: 100
   include_labels: false
   sim_coeff: 2
   std_coeff: 40
@@ -36,6 +43,10 @@ train:
 ft:
   task: "regression"
   use_attentive_pooling: false
+  # [local] what the linear / MLP head sees when attentive pooling is off: "mean" = the (128, 14, 14)
+  # feature map averaged over its positions (128 inputs), "flatten" = the whole map (25088 inputs).
+  # Upstream has no such choice and fails with a shape error; see README "Probing".
+  pooling: mean
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
   min_lr: 0
@@ -45,5 +56,22 @@ ft:
   run_name: "activematter-jepa-FT"
   distributed: false
 
-out_path: "/scratch/${oc.env:USER}/fall26/checkpoints"
-cache_path: "/scratch/${oc.env:USER}/fall26/dataset_cache"
+# null = unseeded, as upstream (every run differs). An integer seeds python / numpy / torch in
+# preventing_collapse/train.py; the value is part of the config logged to wandb.
+seed: null
+
+# Experiment tracking. null = default from preventing_collapse/tracking.py (entity "preventing-collapse",
+# project "experiment", mode "online", name/group derived from the run). The WANDB_ENTITY /
+# WANDB_PROJECT / WANDB_MODE / WANDB_RUN_GROUP / WANDB_NAME environment variables override this section.
+wandb:
+  entity: null
+  project: null
+  mode: null
+  group: null
+  name: null
+  tags: []
+
+# Defaults are the course cluster paths from the project brief. On other machines set
+# JEPA_OUT_PATH / JEPA_CACHE_PATH (e.g. in .env, see .env.example) instead of editing this file.
+out_path: "${oc.env:JEPA_OUT_PATH,/scratch/${oc.env:USER}/fall26/checkpoints}"
+cache_path: "${oc.env:JEPA_CACHE_PATH,/scratch/${oc.env:USER}/fall26/dataset_cache}"
