@@ -8,6 +8,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 
 - [Project overview, requirements, architecture, and limitations](docs/project_overview.md)
 - [VICReg baseline provenance and reported results](docs/baseline_provenance.md)
+- [HPC environment setup and portable launcher](docs/hpc_environment.md)
 
 ## Repository map
 
@@ -24,7 +25,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 
 Use the local checkout for documentation, development, and small synthetic correctness tests. Run actual project training and GPU evaluation exclusively on NYU Cloud Bursting with explicit authorization. Do not download Active Matter to the Mac. Keep datasets, checkpoints, embedding caches, raw W&B logs, and container environments out of Git.
 
-The existing HPC job uses `jobs/vicreg_full.sbatch` and `configs/train_activematter_fall26.yaml`. It sources `/ext3/env.sh` inside Singularity and sets `THE_WELL_DATA_DIR`. Historical scripts contain personal HPC paths; `scripts/env_setup.sh` is a placeholder template. Portable setup instructions and launchers are planned separately. Do not run these scripts locally as setup instructions.
+The existing HPC job uses `jobs/vicreg_full.sbatch` and `configs/train_activematter_fall26.yaml`. It sources `/ext3/env.sh` inside Singularity and sets `THE_WELL_DATA_DIR`. Historical scripts contain personal HPC paths; `scripts/env_setup.sh` is a placeholder template. Portable setup instructions and an explicit-command launcher are available in the HPC guide; they have not yet been validated on the cluster. Do not run these scripts locally as setup instructions.
 
 The upstream source imports dependencies listed in `requirements.txt` and uses CUDA. Run modules from the repository root; the repository currently has no `pyproject.toml` or `setup.py`, so an editable installation is not provided.
 
