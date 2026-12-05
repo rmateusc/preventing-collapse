@@ -6,7 +6,7 @@ See [assignment evidence and the current evaluation protocol](evaluation_protoco
 
 Study whether learned representations of Active Matter retain physical information while avoiding complete or dimensional collapse. Compare standardized frozen linear and kNN regression with representation statistics; high rank alone does not establish physical usefulness.
 
-The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. Frozen extraction and provenance-checked caches are now implemented in `frozen_eval/`, with formal protocol gates. Linear/kNN fitting, the unified CLI and collapse diagnostics remain subsequent increments. No novel training objective is included in this implementation phase.
+The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. Frozen extraction and provenance-checked caches are now implemented in `frozen_eval/`, with formal protocol gates. Single-layer linear and kNN fitting are now available (see [probe methods](frozen_probes.md)); the unified CLI and collapse diagnostics remain subsequent increments. No novel training objective is included in this implementation phase.
 
 ## Requirements and open protocol decisions
 

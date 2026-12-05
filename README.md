@@ -12,6 +12,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [Experiment records and log-import conventions](docs/experiment_records.md)
 - [Baseline result record](results/vicreg_baseline/README.md)
 - [Assignment evidence and frozen extraction protocol](docs/evaluation_protocol.md)
+- [Frozen linear and kNN probes](docs/frozen_probes.md)
 
 ## Repository map
 
