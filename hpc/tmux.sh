@@ -1,5 +1,5 @@
 #!/bin/bash
-# Open, or re-attach to, this project's tmux session on the Torch login node.
+# Open, or re-attach to, this project's tmux session on a login node (not needed in an Open OnDemand terminal).
 #
 #   hpc/tmux.sh            # session "preventing-collapse", started in the clone
 #

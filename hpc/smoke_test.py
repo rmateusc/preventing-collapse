@@ -1,7 +1,8 @@
-"""Check the Torch environment before queueing real work: one minute, any job type.
+"""Check the cluster environment before queueing real work: one minute, any job type.
 
-    hpc/sbatch.sh --gres=gpu:1 --constraint=l40s --time=0:15:00 --job-name=pc-smoke hpc/run.sbatch python hpc/smoke_test.py
-    hpc/sbatch.sh --cpus-per-task=2 --mem=8G --time=0:10:00 --job-name=pc-smoke-cpu hpc/run.sbatch python hpc/smoke_test.py
+    hpc/submit_setup.sh            (runs it on a GPU after the environment build), or on its own:
+    hpc/sbatch.sh --gpu --cpus-per-task=4 --mem=16G --time=0:20:00 --job-name=pc-smoke hpc/run.sbatch python hpc/smoke_test.py --compile
+    hpc/sbatch.sh --cpu --cpus-per-task=2 --mem=8G --time=0:10:00 --job-name=pc-smoke-cpu hpc/run.sbatch python hpc/smoke_test.py
 
 Prints one line per check and exits 1 if a required one fails. Required: the packages import, the
 paths are on scratch and the output folders writable, git works (the tracker records the commit and

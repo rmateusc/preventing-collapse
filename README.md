@@ -28,7 +28,7 @@ Its original README is kept at `docs/upstream_README.md`. Our additions:
 - `scripts/setup_local.sh`, `scripts/launch_train.sh`, `scripts/launch_probe.sh`, `scripts/thermal_guard.sh`,
   `scripts/inspect_wandb_run.py`, `scripts/compare_runs.py`, `scripts/bench_step.py`, `.env.example`
 - `tests/`, a CPU-only test suite (`uv run --no-sync pytest tests`, about 1 minute)
-- `hpc/`, scripts for NYU Torch (Slurm + Apptainer); see [`hpc/README.md`](hpc/README.md)
+- `hpc/`, scripts for NYU HPC Cloud Bursting, the course's cluster (Slurm + Apptainer); see [`hpc/README.md`](hpc/README.md)
 
 The vendored files are no longer byte-identical to upstream. The local edits are small and marked
 `[local]` in the source (`git diff de6ed6c -- physics_jepa/` shows all of them):
@@ -83,9 +83,9 @@ The upstream trainer needs a CUDA GPU (it calls `torch.cuda.set_device(0)`); the
   so training cannot run).
 - Machine-specific pieces are confined to `.env` (paths), `scripts/launch_train.sh` (needs `tmux`)
   and `scripts/thermal_guard.sh` (reads `/sys/class/thermal`; harmless but pointless on a machine
-  without the thermal problem). On NYU Torch use `hpc/` instead (environment in an Apptainer overlay,
-  batch jobs that resume on resubmission): [`hpc/README.md`](hpc/README.md). Written 2026-12-05, not yet
-  run on Torch.
+  without the thermal problem). On NYU HPC Cloud Bursting (the course's cluster, via Open OnDemand) use
+  `hpc/` instead (environment in an Apptainer overlay, batch jobs that resume on resubmission):
+  [`hpc/README.md`](hpc/README.md). Written 2026-12-05, not yet run on the cluster.
 
 **Use `uv run --no-sync` (or `.venv/bin/python`) once the environment exists, and always while a
 training run is active.** Plain `uv run` / `uv sync` re-installs `nvidia-cusparselt-cu13` into the

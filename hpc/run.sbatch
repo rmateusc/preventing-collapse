@@ -2,17 +2,17 @@
 #SBATCH --job-name=pc-job
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=32G
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=8G
 #SBATCH --time=01:00:00
 #SBATCH --output=/scratch/%u/preventing-collapse/logs/%x-%j.out
 # Run any command inside the container as a batch job. Everything after the script name is the
 # command; resources go on the sbatch line (they override the defaults above).
 #
-#   hpc/sbatch.sh --cpus-per-task=4 --mem=16G --time=8:00:00 --job-name=pc-download hpc/run.sbatch hpc/download_data.sh
-#   hpc/sbatch.sh --gres=gpu:1 --constraint=l40s --time=0:15:00 --job-name=pc-smoke hpc/run.sbatch python hpc/smoke_test.py
+#   hpc/sbatch.sh --cpu --time=0:30:00 --job-name=pc-tests hpc/run.sbatch pytest tests
+#   hpc/sbatch.sh --gpu --time=0:15:00 --job-name=pc-smoke hpc/run.sbatch python hpc/smoke_test.py
 #
-# CPU or GPU job is decided by what you ask for: a GPU job needs --gres=gpu:1 and --constraint=<type>.
+# CPU or GPU job is decided by hpc/sbatch.sh --cpu / --gpu (the partitions in hpc/config.sh).
 # With PC_CONTINUE_AFTER=<job id> in the environment (hpc/submit_train.sh sets it), the command runs
 # only if that job was stopped from outside (TIMEOUT, PREEMPTED, NODE_FAIL); after any other end
 # (finished, failed, cancelled) there is nothing to continue and this job exits 0 at once.
@@ -20,7 +20,7 @@ set -euo pipefail
 repo=${PC_REPO:-${SLURM_SUBMIT_DIR:-}}
 [[ -f $repo/hpc/config.sh ]] || { echo "error: cannot find the repository; submit with hpc/sbatch.sh from the clone" >&2; exit 1; }
 source "$repo/hpc/config.sh"
-(( $# )) || { echo "usage: hpc/sbatch.sh [sbatch options] hpc/run.sbatch COMMAND [ARGS...]" >&2; exit 2; }
+(( $# )) || { echo "usage: hpc/sbatch.sh --cpu|--gpu [sbatch options] hpc/run.sbatch COMMAND [ARGS...]" >&2; exit 2; }
 
 printf -v cmd '%q ' "$@"
 echo "[run] $(date -Is) on $(hostname), job ${SLURM_JOB_ID:-none}, ${SLURM_CPUS_PER_TASK:-?} CPUs, ${SLURM_MEM_PER_NODE:-?} MB"

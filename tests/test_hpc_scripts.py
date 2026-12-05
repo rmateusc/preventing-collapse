@@ -1,8 +1,10 @@
-"""hpc/ (NYU Torch): the decisions the batch scripts make, tested without Slurm, Apptainer or a GPU.
+"""hpc/ (NYU HPC Cloud Bursting / Torch): the decisions the scripts make, tested without Slurm,
+Apptainer or a GPU.
 
-Hermetic: python, sbatch, sacct, apptainer and nvidia-smi are stubs that only record their arguments
-(and environment) and answer as told. Nothing is started.
+Hermetic: python, sbatch, srun, sacct, apptainer and nvidia-smi are stubs that only record their
+arguments (and environment) and answer as told. Nothing is started.
 """
+import gzip
 import os
 import re
 import stat
@@ -140,6 +142,7 @@ def test_continuation_runs_only_after_an_interruption(tmp_path, state, runs):
         assert args[:2] == ["exec", "--overlay"] and args[2] == f"{tmp_path}/scratch/env/overlay.ext3:ro"
         assert "--nv" not in args                                 # nvidia-smi lists no GPU: a CPU job
         assert "/images/test.sif" in args and args[-2:] == ["hpc/train.sh", "seed=0"]
+        assert args[args.index("--bind") + 1] == f"{tmp_path}/scratch"
 
 
 def test_continuation_waits_for_the_final_state(tmp_path):
@@ -170,8 +173,8 @@ def test_submit_train_chains_continuations(tmp_path):
               f'n=$(( $(cat {counter}) + 1 )); echo $n > {counter}\n'
               f'echo "CONTINUE_AFTER=${{PC_CONTINUE_AFTER:-}} $*" >> {record}\necho "$n;torch"\n')
     env = clean_env(PATH=f"{bin_dir}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"),
-                    PC_ACCOUNT="torch_pr_test", PC_MAIL="")
-    r = subprocess.run(["bash", str(HPC / "submit_train.sh"), "--chain", "2", "--gpu", "h100", "--fresh",
+                    PC_ACCOUNT="torch_pr_test", PC_MAIL="", PC_SBATCH_GPU="--partition=gpu-p --gres=gpu:1")
+    r = subprocess.run(["bash", str(HPC / "submit_train.sh"), "--chain", "2", "--fresh",
                         "seed=0", "train.run_name=x"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert "submitted: 101 102 103" in r.stdout
@@ -179,7 +182,7 @@ def test_submit_train_chains_continuations(tmp_path):
     assert len(calls) == 3
     first, second, third = calls
     for call in calls:
-        assert "--account=torch_pr_test" in call and "--constraint=h100" in call and "--gres=gpu:1" in call
+        assert "--account=torch_pr_test" in call and "--partition=gpu-p --gres=gpu:1" in call
         assert "--mail-user" not in call                          # PC_MAIL empty: no e-mails
         assert call.endswith("seed=0 train.run_name=x")
     assert first.startswith("CONTINUE_AFTER= ") and "--dependency" not in first and "hpc/train.sh --fresh seed=0" in first
@@ -189,9 +192,126 @@ def test_submit_train_chains_continuations(tmp_path):
     assert (tmp_path / "scratch" / "logs").is_dir()               # created before submitting
 
 
-def test_sbatch_sh_needs_an_account(tmp_path):
+def record_sbatch(tmp_path, *args, **env_extra):
+    """Run hpc/sbatch.sh with a stub sbatch; return (result, sbatch arguments, sbatch environment)."""
     bin_dir = tmp_path / "bin"
-    make_stub(bin_dir / "sbatch", "exit 0\n")
-    env = clean_env(PATH=f"{bin_dir}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"))
-    r = subprocess.run(["bash", str(HPC / "sbatch.sh"), "hpc/setup_env.sbatch"], env=env, capture_output=True, text=True)
-    assert r.returncode == 1 and "no Slurm account" in r.stderr
+    make_stub(bin_dir / "sbatch", f'printf "%s\\n" "$@" > {tmp_path}/args\nenv > {tmp_path}/env\necho 7\n')
+    env = clean_env(PATH=f"{bin_dir}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"), **env_extra)
+    r = subprocess.run(["bash", str(HPC / "sbatch.sh"), *args], env=env, capture_output=True, text=True, timeout=60)
+    args_out = (tmp_path / "args").read_text().splitlines() if (tmp_path / "args").exists() else []
+    env_out = dict(l.split("=", 1) for l in (tmp_path / "env").read_text().splitlines() if "=" in l) \
+        if (tmp_path / "env").exists() else {}
+    return r, args_out, env_out
+
+
+def test_sbatch_sh_defaults_to_the_course_account_and_partitions(tmp_path):
+    r, args, _ = record_sbatch(tmp_path, "--cpu", "--time=1:00", "hpc/setup_env.sbatch")
+    assert r.returncode == 0, r.stderr
+    assert "--account=ds_ga_1008_002-2026fa" in args and "--export=ALL" in args
+    assert args[-3:] == ["--partition=n2c48m24", "--time=1:00", "hpc/setup_env.sbatch"]   # user's options last: they win
+    r, args, _ = record_sbatch(tmp_path, "--gpu", "x.sbatch", SBATCH_ACCOUNT="torch_pr_1_2")
+    assert "--account=torch_pr_1_2" in args and "--partition=c12m85-a100-1" in args and "--gres=gpu:1" in args
+    r, args, _ = record_sbatch(tmp_path, "x.sbatch")
+    assert not any(a.startswith("--partition") for a in args)     # neither --cpu nor --gpu: Slurm's default
+
+
+def test_sbatch_sh_from_inside_a_job_submits_a_clean_one(tmp_path):
+    """An Open OnDemand / Jupyter terminal is a Slurm job: its variables must not reach the new job."""
+    r, _, env = record_sbatch(tmp_path, "--cpu", "x.sbatch", SLURM_JOB_ID="5", SLURM_MEM_PER_CPU="4000",
+                              SLURM_CPUS_PER_TASK="2", SLURM_CONF="/etc/slurm-burst/slurm.conf")
+    assert r.returncode == 0, r.stderr
+    assert not {"SLURM_JOB_ID", "SLURM_MEM_PER_CPU", "SLURM_CPUS_PER_TASK"} & set(env)
+    assert env["SLURM_CONF"] == "/etc/slurm-burst/slurm.conf"
+    assert env["THE_WELL_DATA_DIR"] == f"{tmp_path}/scratch/data/the_well"      # hpc/config.sh's paths do
+
+
+def test_submit_setup_chains_smoke_test_and_download(tmp_path):
+    record = tmp_path / "calls"
+    counter = tmp_path / "counter"
+    counter.write_text("200")
+    make_stub(tmp_path / "bin" / "sbatch", f'n=$(( $(cat {counter}) + 1 )); echo $n > {counter}\n'
+                                           f'echo "$*" >> {record}\necho "$n"\n')
+    env = clean_env(PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"))
+    r = subprocess.run(["bash", str(HPC / "submit_setup.sh"), "--download"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    setup, smoke, download = record.read_text().splitlines()
+    assert "--partition=n2c48m24" in setup and setup.endswith("hpc/setup_env.sbatch") and "--dependency" not in setup
+    assert "--partition=c12m85-a100-1 --gres=gpu:1" in smoke and "--dependency=afterok:201" in smoke
+    assert smoke.endswith("python hpc/smoke_test.py --compile")
+    assert "--partition=n2c48m24" in download and "--dependency=afterok:201" in download
+    assert download.endswith("hpc/download_data.sh")
+
+
+# --- hpc/shell.sh ------------------------------------------------------------------------------------
+
+def run_shell_sh(tmp_path, *args, **env_extra):
+    make_stub(tmp_path / "bin" / "srun", f'printf "%s\\n" "$@" > {tmp_path}/args\nenv > {tmp_path}/env\n')
+    env = clean_env(PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"), **env_extra)
+    r = subprocess.run(["bash", str(HPC / "shell.sh"), *args], env=env, capture_output=True, text=True, timeout=60)
+    srun_args = (tmp_path / "args").read_text().splitlines() if (tmp_path / "args").exists() else None
+    srun_env = (tmp_path / "env").read_text() if (tmp_path / "env").exists() else ""
+    return r, srun_args, srun_env
+
+
+def test_shell_sh_from_an_ood_terminal_starts_a_new_job(tmp_path):
+    r, args, env = run_shell_sh(tmp_path, SLURM_JOB_ID="5", SLURM_JOBID="5")
+    assert r.returncode == 0, r.stderr
+    assert "--partition=interactive" in args and "--pty" in args
+    assert "SLURM_JOB_ID=" not in env and "SLURM_JOBID=" not in env   # else srun starts a step of job 5
+    r, args, _ = run_shell_sh(tmp_path, "--gpu", SLURM_JOB_ID="5")
+    assert "--partition=c12m85-a100-1" in args and "--gres=gpu:1" in args
+
+
+def test_shell_sh_refuses_a_plain_ssh_shell(tmp_path):
+    r, args, _ = run_shell_sh(tmp_path)
+    assert r.returncode == 1 and "tmux" in r.stderr and args is None
+    r, args, _ = run_shell_sh(tmp_path, TMUX="/tmp/tmux-1/default,1,0")
+    assert r.returncode == 0 and args is not None
+
+
+# --- hpc/setup_env.sbatch: image, overlay, writable mode ---------------------------------------------
+
+def fake_build(tmp_path, fakeroot_works):
+    scratch = tmp_path / "scratch"
+    uv_dir = scratch / "env" / "downloads" / "uv-0.13.8"
+    uv_dir.mkdir(parents=True)
+    make_stub(uv_dir / "uv", "exit 0\n")                          # already downloaded: no network
+    template = tmp_path / "overlay-test.ext3.gz"
+    with gzip.open(template, "wb") as f:
+        f.write(b"ext3 image")
+    sif = tmp_path / "image.sif"
+    sif.write_text("")
+    record = tmp_path / "apptainer_calls"
+    make_stub(tmp_path / "bin" / "apptainer",
+              f'echo "$*" >> {record}\n'
+              'if [[ $1 == --version ]]; then echo "apptainer version 1.4"; exit 0; fi\n'
+              f'if [[ " $* " == *" --fakeroot "* ]]; then exit {0 if fakeroot_works else 1}; fi\nexit 0\n')
+    env = clean_env(PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", PC_SCRATCH=str(scratch), PC_REPO=str(REPO),
+                    PC_OVERLAY_TEMPLATE=str(template), PC_SIF=str(sif), SLURM_TMPDIR=str(tmp_path / "local"),
+                    SLURM_JOB_ID="9")
+    (tmp_path / "local").mkdir()
+    r = subprocess.run(["bash", str(HPC / "setup_env.sbatch")], env=env, capture_output=True, text=True, timeout=60)
+    calls = record.read_text().splitlines() if record.exists() else []
+    return r, calls, scratch / "env"
+
+
+@pytest.mark.parametrize("fakeroot_works", [True, False])
+def test_setup_env_finds_how_to_write_the_overlay(tmp_path, fakeroot_works):
+    r, calls, env_dir = fake_build(tmp_path, fakeroot_works)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (env_dir / "overlay.ext3").read_bytes() == b"ext3 image"
+    build = [c for c in calls if "_build_env.sh" in c]
+    assert len(build) == 1
+    assert ("--fakeroot" in build[0]) == fakeroot_works
+    assert f"--overlay {env_dir}/overlay.ext3:rw" in build[0] and build[0].endswith(f"bash {REPO}/hpc/_build_env.sh")
+    assert (env_dir / "sif_path").read_text().strip() == str(tmp_path / "image.sif")
+    assert "with --fakeroot" in r.stdout if fakeroot_works else "without --fakeroot" in r.stdout
+
+
+def test_pc_find_sif(tmp_path):
+    a, b = tmp_path / "a.sif", tmp_path / "b.sif"
+    b.write_text("")
+    script = f'source {HPC}/config.sh; pc_find_sif'
+    found = lambda **e: subprocess.run(["bash", "-c", script], env=clean_env(**e), capture_output=True, text=True).stdout.strip()
+    assert found(PC_SIF_CANDIDATES=f"{a} {b}") == str(b)            # first candidate that exists
+    assert found(PC_SIF="/explicit.sif", PC_SIF_CANDIDATES=f"{b}") == "/explicit.sif"
