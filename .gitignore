@@ -12,3 +12,24 @@ figures/
 */*.ipynb
 *.ipynb
 .claude
+
+# Project data and generated artifacts
+/data/
+/checkpoints/
+/dataset_cache/
+/embeddings/
+/env/
+/logs/
+/results/raw/
+*.pth
+*.pt
+*.ckpt
+*.h5
+*.hdf5
+*.ext3
+*.sif
+*.wandb
+*.err
+.env
+.venv/
+.DS_Store
