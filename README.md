@@ -1,80 +1,45 @@
-This is the official code repository for the paper [Representation Learning for Spatiotemporal Physical Systems](https://arxiv.org/abs/2603.13227).
+# Physical representation learning — NYU Fall 2026
 
-## Installation
+Final project studying representation collapse in physical simulations, using the instructor's convolutional JEPA implementation and Active Matter data from The Well.
 
-**Requirements:** Python 3.10+, PyTorch 2.0+ with CUDA.
+This project fork is [furlong-af/physical-representation-learning](https://github.com/furlong-af/physical-representation-learning). The instructor upstream is [helenqu/physical-representation-learning](https://github.com/helenqu/physical-representation-learning); its README identifies the code with *Representation Learning for Spatiotemporal Physical Systems*. The reference instructor revision is `bb77f7b5b506ba793ca7e746e1d0e3c12f70c0db`.
 
-Clone the repository and install dependencies:
+The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its logs and checkpoints remain on HPC and have not been independently verified from this local checkout. Standardized frozen-encoder evaluation and collapse diagnostics are planned; no downstream results are available here.
 
-```bash
-git clone https://github.com/your-org/physics_jepa_public
-cd physics_jepa_public
-pip install torch torchvision einops omegaconf wandb tqdm h5py psutil scikit-learn timm the-well
-pip install -e .
-```
+- [Project overview, requirements, architecture, and limitations](docs/project_overview.md)
+- [VICReg baseline provenance and reported results](docs/baseline_provenance.md)
 
-### Environment setup
+## Repository map
 
-Edit `scripts/env_setup.sh` to activate your virtual environment and set the path to [The Well](https://github.com/PolymathicAI/the_well) datasets. This file is sourced automatically by all scripts. The `THE_WELL_DATA_DIR` variable is required by all training and finetuning scripts that use The Well data.
-
-## Training
-
-### 1. JEPA pretraining
-
-Pretrain a convolutional JEPA encoder on a physics dataset using the scripts in `scripts/<dataset>/`:
-
-| Dataset | Script |
+| Path | Purpose |
 |---|---|
-| Shear flow | `scripts/shear_flow/run_train_jepa.sh` |
-| Rayleigh-Bénard | `scripts/rayleigh_benard/run_train_jepa.sh` |
-| Active matter | `scripts/active_matter/run_train_jepa.sh` |
+| `configs/` | Dataset/model/probe defaults and training configurations |
+| `physics_jepa/` | Original data loading, architecture, training, losses, evaluation, and baseline implementations |
+| `scripts/` | Original dataset-specific launchers and environment template |
+| `jobs/` | Historical NYU SLURM scripts, including the full VICReg run |
+| `docs/` | Shared scientific and technical documentation |
+| `requirements.txt` | Upstream dependency requirements; not an environment lockfile |
 
-Config fields `out_path` and `cache_path` control where checkpoints and dataset caches are written. Key training hyperparameters (learning rate, number of epochs, noise level, etc.) are set in the `train:` block of the corresponding config. Config fields can be overridden from the command line by passing `key=value` arguments to the script, e.g.:
+## Execution boundaries
 
-```bash
-scripts/shear_flow/run_train_jepa.sh train.num_epochs=10 train.lr=5e-4
-```
+Use the local checkout for documentation, development, and small synthetic correctness tests. Run actual project training and GPU evaluation exclusively on NYU Cloud Bursting with explicit authorization. Do not download Active Matter to the Mac. Keep datasets, checkpoints, embedding caches, raw W&B logs, and container environments out of Git.
 
-### 2. VideoMAE finetuning (baseline)
+The existing HPC job uses `jobs/vicreg_full.sbatch` and `configs/train_activematter_fall26.yaml`. It sources `/ext3/env.sh` inside Singularity and sets `THE_WELL_DATA_DIR`. Historical scripts contain personal HPC paths; `scripts/env_setup.sh` is a placeholder template. Portable setup instructions and launchers are planned separately. Do not run these scripts locally as setup instructions.
 
-Fine-tune a pretrained [VideoMAE](https://github.com/MCG-NJU/VideoMAE) backbone for physical parameter estimation. Set the `CHECKPOINT_PATH` environment variable to the pretrained VideoMAE checkpoint and run the appropriate script:
+The upstream source imports dependencies listed in `requirements.txt` and uses CUDA. Run modules from the repository root; the repository currently has no `pyproject.toml` or `setup.py`, so an editable installation is not provided.
 
-| Dataset | Script |
-|---|---|
-| Shear flow | `scripts/shear_flow/run_finetune_videomae.sh` |
-| Rayleigh-Bénard | `scripts/rayleigh_benard/run_finetune_videomae.sh` |
-| Active matter | `scripts/active_matter/run_finetune_videomae.sh` |
+## Existing upstream entry points
 
-### 3. JEPA finetuning (parameter estimation)
+These describe available source functionality, not additional approved course-project methods:
 
-Fine-tune a pretrained JEPA encoder for physical parameter estimation. Set `CHECKPOINT_PATH` to a saved encoder checkpoint and run the appropriate script:
+- JEPA pretraining: `python -m physics_jepa.train_jepa <config> [key=value ...]`; dataset launchers are under `scripts/active_matter/`, `scripts/shear_flow/`, and `scripts/rayleigh_benard/`.
+- Frozen JEPA parameter prediction: `python -m physics_jepa.finetune <config> --trained_model_path <encoder>`; the `ft:` configuration controls the head. The current linear path has a feature-shape issue documented in the overview and is not yet the standardized project evaluation pipeline.
+- VideoMAE launchers exist in the same dataset directories; DISCO and MPP launchers are `scripts/run_finetune_disco.sh` and `scripts/run_mpp_param_estimation.sh`. Their presence does not establish assignment requirements or authorize external pretrained models.
 
-| Dataset | Script |
-|---|---|
-| Shear flow | `scripts/shear_flow/run_finetune_jepa.sh` |
-| Rayleigh-Bénard | `scripts/rayleigh_benard/run_finetune_jepa.sh` |
-| Active matter | `scripts/active_matter/run_finetune_jepa.sh` |
+Configurations are composed by `physics_jepa/utils/hydra.py` and accept Hydra overrides. For a Fall 2026 checkpoint, reconstruct the five-stage architecture from its saved configuration; the older active-matter launcher selects a different, four-stage configuration.
 
-The same configs used for pretraining are reused here; the `ft:` block controls finetuning hyperparameters. A multi-GPU variant is available at `scripts/shear_flow/run_finetune_jepa_ddp.sh`.
+## Development and evidence
 
-## Baselines
+Preserve instructor training source and the historical baseline. Work proceeds in reviewed increments on `probes-diagnostics`; changes are manually committed by the project owner. Scientific documentation is shared in Git. Agent instructions and private planning context stay local.
 
-### 4. DISCO finetuning
-
-[DISCO](https://arxiv.org/abs/2401.09246) is a latent-space parameter estimation baseline. It operates on precomputed DISCO latent representations rather than raw data. Pass the path to a directory of DISCO inference outputs as the first argument:
-
-```bash
-scripts/run_finetune_disco.sh /path/to/disco_inference_shear_flow
-```
-
-The data directory name must match one of the dataset keys in `physics_jepa/baselines/disco.py` (e.g. `disco_inference_shear_flow`, `disco_inference_rayleigh_benard`, `disco_inference_active_matter`).
-
-### 5. MPP finetuning
-
-Fine-tune a pretrained [MPP](https://github.com/PolymathicAI/multiple_physics_pretraining) (Multiple Physics Pretraining) model for physical parameter estimation. Pass the dataset name and path to a pretrained MPP checkpoint:
-
-```bash
-scripts/run_mpp_param_estimation.sh shear_flow /path/to/MPP_AViT_Ti
-```
-
-`--dataset_name` should match the corresponding dataset directory name in `THE_WELL_DATA_DIR`. The checkpoint save directory can be controlled via the `CHECKPOINT_DIR` environment variable (defaults to `./checkpoints`).
+The official project brief is not available locally. Reported split counts, permitted evaluation context/aggregation, required comparison methods, parameter limits, and formal deliverables remain pending verification. Do not infer those requirements from upstream examples or use test performance to guide development.
