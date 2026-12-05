@@ -63,7 +63,7 @@ class HarnessTests(unittest.TestCase):
         patch.object(evaluate, 'load_encoder', side_effect=load).start()
         patch.object(evaluate, 'build_dataset', side_effect=self.dataset).start()
 
-    def dataset(self, root, config, protocol, split, *, smoke_limit=None, allow_test=False):
+    def dataset(self, root, config, protocol, split, *, smoke_limit=None, allow_test=False, smoke_sampling='leading', sampling_seed=42):
         if split == 'test':
             # This must already exist before ANY test dataset is constructed.
             record = json.loads((self.output / 'selection.json').read_text())
@@ -72,7 +72,8 @@ class HarnessTests(unittest.TestCase):
         self.opened.append(split)
         return NamedWindowDataset(TinyBase(split), {f'{split}.h5': np.array([[-3., 2.], [1., 8.]])},
                                   [{'file': f'{split}.h5', 'sha256': f'synthetic-{split}'}],
-                                  protocol, split, smoke_limit=smoke_limit, allow_test=allow_test)
+                                  protocol, split, smoke_limit=smoke_limit, allow_test=allow_test,
+                                  smoke_sampling=smoke_sampling, sampling_seed=sampling_seed)
 
     def args(self, mode='both', output=None):
         return evaluate.parser().parse_args([

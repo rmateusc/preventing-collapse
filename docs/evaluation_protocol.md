@@ -19,7 +19,7 @@ Owner instructions additionally require training-only fitted normalization, expl
 
 The brief confirms the stated counts but does not specify which temporal-window construction yields them or how to aggregate raw latent maps for probes. The original dataset requires paired windows of length `2F`, so an 81-step trajectory with stride 1 has `82 - 2F` examples: 74 for F=4 and 50 for F=16.
 
-A possible explanation is 175/24/26 trajectories with F=16: multiplying by 50 gives 8,750/1,200/1,300. Using F=4 on 175 trajectories gives the reported 12,950 training windows. **Trajectory counts and this explanation have not been verified on HPC.** The brief allows changing training frames while declaring evaluation fixed, which leaves a checkpoint-specific evaluation mapping unspecified.
+A possible explanation is 175/24/26 trajectories with F=16: multiplying by 50 gives 8,750/1,200/1,300. Using F=4 on 175 trajectories gives the reported 12,950 training windows. The owner now reports 12,950 four-frame training windows and 1,776 validation windows, consistent with 175/24 trajectories. The sixteen-frame explanation is still not confirmed instructor guidance; see [the HPC follow-up](hpc_validation_followup.md). The brief allows changing training frames while declaring evaluation fixed, which leaves a checkpoint-specific evaluation mapping unspecified.
 
 Changing the four-frame checkpoint's configuration to 16 is not a valid compatibility fix: the original encoder uses different 2D/3D stages. Do not relabel the architecture, choose arbitrary windows to force counts, pool by assumption, or retrain as part of this increment.
 
@@ -28,7 +28,7 @@ Options to resolve with the instructor/owner before formal evaluation:
 1. Obtain a canonical evaluation window list/context specification and aggregation rule, then implement that fixed mapping for the existing checkpoint.
 2. Obtain explicit confirmation that native checkpoint-context windows over the official split directories are the intended protocol and that reported counts are descriptive of another context. Record the resulting actual counts and chosen nonlearned feature transformation.
 
-Neither option is selected here. `EvaluationProtocol` defaults to unresolved. Formal construction requires an approved protocol reference and expected split counts, and fails on count mismatch. Explicit smoke tests (1–128 leading windows) are labeled nonformal and never advertised as performance estimates. No test split is needed to develop or test the infrastructure.
+Neither option is selected here. `EvaluationProtocol` defaults to unresolved. Formal construction requires an approved protocol reference and expected split counts, and fails on count mismatch. Explicit smoke tests (1–128 leading or optionally [distributed windows](smoke_sampling.md)) are labeled nonformal and never advertised as performance estimates. No test split is needed to develop or test the infrastructure.
 
 ## Shared implementation
 

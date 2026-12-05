@@ -19,6 +19,7 @@ from .diagnostics import DiagnosticsConfig, diagnose, view_from_cache
 from .encoder import canonical_json, file_sha256, source_provenance
 from .plotting import collect_plot_data, plot_diagnostics, plot_physical_parameters, plot_trajectory
 from .preprocessing import FeatureSplit
+from .sampling import sampling_summary
 
 EPOCH = re.compile(r'^ConvEncoder_(\d+)\.pth$')
 
@@ -59,6 +60,8 @@ def parser():
     p.add_argument('--batch-size', type=int, default=8)
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--smoke-limit', type=int)
+    p.add_argument('--smoke-sampling', choices=('leading', 'distributed'),
+                   help='Extraction defaults to leading; caches retain their original sampling')
     p.add_argument('--epochs', type=int, nargs='+')
     p.add_argument('--all-epochs', action='store_true')
     p.add_argument('--max-spectral-observations', type=int, default=1024)
@@ -126,8 +129,10 @@ def _load_splits(index_path, args):
     arrays, manifests = {}, {}
     for name in sorted(names):
         entry = index['splits'][name]
+        evaluate.check_cache_split(entry, name)
         features, targets, manifest = open_cache(entry['path'], entry['expected_identity'], repository_root=evaluate.ROOT)
-        evaluate._check_metadata(manifest, name, smoke_limit=args.smoke_limit, aggregation=None)
+        evaluate._check_metadata(manifest, name, smoke_limit=args.smoke_limit, aggregation=None,
+                                 smoke_sampling=args.smoke_sampling, seed=args.seed, targets=targets)
         arrays[name] = features, targets
         manifests[name] = manifest
     evaluate.compatible(manifests)
@@ -149,12 +154,16 @@ def _extract(checkpoint, args, output):
             '--device', args.device, '--batch-size', str(args.batch_size), '--seed', str(args.seed)]
     if args.smoke_limit is not None:
         argv += ['--smoke-limit', str(args.smoke_limit)]
+    if args.smoke_sampling is not None:
+        argv += ['--smoke-sampling', args.smoke_sampling]
     evaluate.run(evaluate.parser().parse_args(argv))
     return output / 'cache_index.json'
 
 
 def run(args):
     started, cpu_started = time.perf_counter(), time.process_time()
+    if args.smoke_sampling is not None and args.smoke_limit is None:
+        raise ValueError('--smoke-sampling requires --smoke-limit; formal evaluation is unchanged')
     if len(set(args.levels)) != len(args.levels):
         raise ValueError('Duplicate representation levels')
     if args.no_plots and args.parameter_plots:
@@ -219,6 +228,8 @@ def run(args):
                     '--device', args.device, '--seed', str(args.seed), '--knn-neighbors', *map(str, args.probe_knn_neighbors)]
             if args.smoke_limit is not None:
                 argv += ['--smoke-limit', str(args.smoke_limit)]
+            if args.smoke_sampling is not None:
+                argv += ['--smoke-sampling', args.smoke_sampling]
             if args.probe_epochs is not None:
                 argv += ['--linear-epochs', str(args.probe_epochs)]
             if args.probe_warmup_epochs is not None:
@@ -266,6 +277,8 @@ def run(args):
                              'checkpoint': manifest['provenance'], 'cache_index': str(index_path.resolve()),
                              'cache_manifest_identity': {'configuration': manifest['provenance']['config_sha256'],
                                                          'targets': manifest['files']['targets.npy']},
+                             'smoke_sampling': {name: sampling_summary(m['dataset'], targets=arrays[name][1])
+                                                for name, m in manifests.items()},
                              'levels': level_reports, 'parameters': parameter_report, 'probe_scores': probe_scores}
         evaluate.write_json(folder / 'diagnostic_manifest.json', checkpoint_report)
         checkpoints.append(checkpoint_report)
@@ -295,6 +308,9 @@ def run(args):
                           'peak_scope': 'process lifetime; may include earlier work in a reused interpreter',
                           'requested_device': args.device, 'diagnostic_device': 'cpu', 'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
                           'cuda_peak_allocated_bytes': int(torch.cuda.max_memory_allocated(args.device)) if args.device.startswith('cuda') and torch.cuda.is_available() else None},
+              'sampling_warnings': [warning for item in checkpoints
+                                    for summary in item['smoke_sampling'].values() if summary
+                                    for warning in summary.get('warnings', []) + summary['target_diversity']['warnings']],
               'warnings': ['No test data is accessed or visualized.', 'High rank/PCA separation do not establish predictive usefulness.',
                            'Residual covariance loss does not prove collapse; regularization losses need not be comparable.',
                            'Trajectory consistency checks do not certify globally independent simulations.',
@@ -311,6 +327,8 @@ def main(argv=None):
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, ImportError, np.linalg.LinAlgError) as exc:
         p.exit(1, f'Diagnostics failed: {exc}\n')
     print(f"Completed {report['checkpoint_count']} checkpoint(s); outputs: {args.output_dir}")
+    for warning in report['sampling_warnings']:
+        print(f'WARNING: {warning}')
     return 0
 
 

@@ -14,9 +14,11 @@ The owner reports this working stack; it is not a locally verified environment l
 | Singularity image | `/share/apps/images/cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif` |
 | Persistent overlay | `$PROJECT_ROOT/env/dl_project.ext3` |
 | Miniforge environment | `dl_project` |
-| Python | 3.11 |
-| PyTorch / CUDA build | 2.8.0 / 12.6 |
-| torchvision | 0.23.0 |
+| Python | 3.11.18 (latest owner report) |
+| PyTorch / CUDA build | 2.8.0+cu126 / 12.6 |
+| torchvision | 0.23.0 (earlier owner report) |
+| NumPy | 2.4.6 (latest owner report) |
+| Matplotlib | 3.11.2; installed without other dependency upgrades per owner |
 | Activation | `/ext3/env.sh` inside the overlay |
 | Dataset dependency | `the-well`; installed version unknown |
 | Logging | Offline W&B by default |
@@ -166,7 +168,9 @@ The following is an **owner-executed training submission example**, not a reques
 
 ```bash
 mkdir -p "$PROJECT_ROOT/logs"
-sbatch --export=ALL --job-name=vicreg-future --time=14:00:00 \
+bash "$REPO_ROOT/scripts/hpc/job_control.sh" submit \
+    "$PROJECT_ROOT/provenance/submissions/vicreg-future-$(date -u +%Y%m%dT%H%M%SZ)" -- \
+    --export=ALL --job-name=vicreg-future --time=14:00:00 \
     --output="$PROJECT_ROOT/logs/%x_%j.out" \
     --error="$PROJECT_ROOT/logs/%x_%j.err" \
     "$REPO_ROOT/jobs/experiment.sbatch" -- \
@@ -175,7 +179,7 @@ sbatch --export=ALL --job-name=vicreg-future --time=14:00:00 \
     "out_path=$PROJECT_ROOT/checkpoints/vicreg_future"
 ```
 
-No training is the default: a missing explicit command fails. Override `--account`, `--partition`, `--cpus-per-task`, `--mem`, `--time`, and GPU resources with site-approved values as needed. The default job requests one A100. CPU-only execution requires **both** `--cpu` for the runner and an appropriate CPU SLURM partition/resource request (for example an approved partition with `--gres=none`); `--cpu` alone only omits container GPU passthrough. Ask the cluster documentation for the correct CPU partition rather than assuming one.
+No training is the default: a missing explicit command fails. Override `--account`, `--partition`, `--cpus-per-task`, `--mem`, `--time`, and GPU resources with site-approved values as needed. The default job requests one A100. CPU-only execution requires **both** `--cpu` for the runner and the course CPU resource overrides `--partition=n2c48m24 --gres=none --mem=16G`; `--cpu` alone only omits container GPU passthrough. The n2c48m24 nodes have approximately 24 GB RAM, so the GPU-default 32G request is unsuitable. The diagnostic launcher now defaults to 16G; the GPU evaluation/generic defaults remain unchanged. GPU diagnostic jobs should explicitly request 32G with A100 resources. Submission acceptance does not establish actual memory usage.
 
 For evaluation, pass `python -m frozen_eval.evaluate` and its arguments through the generic launcher, or use the dedicated evaluation job. Use the [frozen evaluation harness](evaluation_harness.md) added in Commit 2.3; do not substitute the currently incompatible historical linear path. Use `$PROJECT_ROOT/evaluation` for outputs and never a checkpoint path. The method-specific `jobs/evaluate.sbatch` launcher is now available.
 
@@ -184,3 +188,7 @@ SLURM requeue is not full training-state restoration: the instructor checkpoints
 ## Local verification and remaining HPC checks
 
 Run `python3 -m unittest discover -s tests -v` and `bash -n scripts/hpc/init_project.sh scripts/hpc/run_container.sh jobs/experiment.sbatch` from the repository root. Local checks cover Bash syntax, help/error behavior, and argument preservation using temporary mock commands/files. They do not prove Singularity mounting, overlay permissions, CUDA compatibility, download integrity, or scheduler allocation. No real container, dependency installation, data download, HPC connection, or job submission is performed locally. Validate those on HPC only with explicit authorization.
+
+## Checked submissions and current validation
+
+Use `scripts/hpc/job_control.sh submit NEW_RECORD_DIR -- ...` for checked owner submissions and `require-completed RECORD_DIR` before dependent stages. Only a successful, validated parsable response publishes a job ID. Missing/failed/pending/ambiguous upstream accounting blocks progression. An invalid successful scheduler response may still correspond to a real job; inspect response/queue before retrying. See [the runbook](hpc_smoke_tests.md) for exact failure-safe commands and [the findings](hpc_validation_followup.md) for the owner-reported 82-test/GPU-extraction validation. None of these HPC operations was performed by the agent. No new training is authorized by this follow-up; the training launcher example above remains a reference only.

@@ -10,6 +10,7 @@ import numpy as np
 import torch
 
 from .encoder import canonical_json, file_sha256
+from .sampling import select_indices, target_diversity, validate_sampling
 
 
 @dataclass(frozen=True)
@@ -56,9 +57,14 @@ class NamedWindowDataset(torch.utils.data.Dataset):
     The base must have the original (file, object, start-frame) index. Inspection
     supplies per-object named labels and strong file identity, not metadata order.
     """
-    def __init__(self, base, labels, inventory, protocol, split, *, smoke_limit=None, allow_test=False):
+    def __init__(self, base, labels, inventory, protocol, split, *, smoke_limit=None, allow_test=False,
+                 smoke_sampling='leading', sampling_seed=42):
         protocol.validate(smoke_limit=smoke_limit)
+        smoke_sampling = smoke_sampling or 'leading'
+        validate_sampling(smoke_sampling, smoke_limit, sampling_seed)
         split = canonical_split(split, allow_test=allow_test)
+        if split == 'test' and smoke_limit is not None:
+            raise ValueError('Smoke sampling must not access the test split')
         if getattr(base, 'noise_std', None) != 0 or getattr(base, 'subset_indices', None) is not None:
             raise ValueError('Evaluation forbids noise and implicit subsets')
         if len(base.index) == 0:
@@ -67,11 +73,14 @@ class NamedWindowDataset(torch.utils.data.Dataset):
             raise ValueError(f'Split count mismatch: {split} has {len(base.index)} windows')
         self.base, self.labels = base, labels
         self.count = len(base.index) if smoke_limit is None else min(smoke_limit, len(base.index))
+        self.selected_indices = (list(range(len(base.index))) if smoke_limit is None else
+                                 select_indices(base.index, labels, smoke_limit, smoke_sampling, sampling_seed))
         self.protocol, self.split = protocol, split
         self.inventory = inventory
         self.samples = []
         hashes = {x['file']: x['sha256'] for x in inventory}
-        for filename, obj, start in base.index[:self.count]:
+        for original_index in self.selected_indices:
+            filename, obj, start = base.index[original_index]
             if filename not in labels or filename not in hashes:
                 raise ValueError('Index references an uninspected shard')
             target = np.asarray(labels[filename][obj])
@@ -97,13 +106,25 @@ class NamedWindowDataset(torch.utils.data.Dataset):
             'identity_limitations': 'Exact duplicate shards/trajectory IDs detectable; simulation IDs unavailable; partial copies across different shards require external identity evidence.',
         }
 
+        if smoke_limit is not None:
+            targets = [labels[s['file']][s['trajectory_index']] for s in self.samples]
+            self.metadata['smoke_sampling'] = {
+                'version': 1, 'strategy': smoke_sampling,
+                'seed': sampling_seed if smoke_sampling == 'distributed' else None,
+                'requested_count': smoke_limit, 'actual_count': self.count,
+                'selected_indices': self.selected_indices,
+                'target_diversity': target_diversity(targets, self.samples),
+                'selection_policy': 'seeded trajectory round-robin with label-diversity anchors; canonical index order'
+                                    if smoke_sampling == 'distributed' else 'first N original windows',
+            }
+
     def __len__(self):
         return self.count
 
     def __getitem__(self, index):
         if not 0 <= index < self.count:
             raise IndexError(index)
-        item = self.base[index]
+        item = self.base[self.selected_indices[index]]
         sample = self.samples[index]
         target = self.labels[sample['file']][sample['trajectory_index']]
         return {'context': item['context'], 'targets': torch.tensor(target, dtype=torch.float32),
@@ -144,14 +165,19 @@ def assert_disjoint(*datasets):
                 raise ValueError('Trajectory identity crosses split boundaries')
 
 
-def build_dataset(dataset_root, config, protocol, split, *, smoke_limit=None, allow_test=False):
+def build_dataset(dataset_root, config, protocol, split, *, smoke_limit=None, allow_test=False,
+                  smoke_sampling='leading', sampling_seed=42):
     """Inspect requested split, then wrap the unchanged instructor dataset.
 
     dataset_root is the active_matter directory (contains data/train, data/valid).
     Real data access is an HPC operation, not part of local unit testing.
     """
     protocol.validate(smoke_limit=smoke_limit)
+    smoke_sampling = smoke_sampling or 'leading'
+    validate_sampling(smoke_sampling, smoke_limit, sampling_seed)
     split = canonical_split(split, allow_test=allow_test)
+    if split == 'test' and smoke_limit is not None:
+        raise ValueError('Smoke sampling must not access the test split')
     if config['dataset']['name'] != 'active_matter':
         raise ValueError('Only assignment Active Matter data is supported')
     if protocol.context_frames != config['dataset']['num_frames']:
@@ -217,4 +243,5 @@ def build_dataset(dataset_root, config, protocol, split, *, smoke_limit=None, al
                              resolution=(protocol.resolution, protocol.resolution), stride=protocol.stride,
                              noise_std=0.0, rdcc_nbytes=8 * 1024**2, max_open_files=2)
     return NamedWindowDataset(base, labels, inventory, protocol, split,
-                              smoke_limit=smoke_limit, allow_test=allow_test)
+                              smoke_limit=smoke_limit, allow_test=allow_test,
+                              smoke_sampling=smoke_sampling, sampling_seed=sampling_seed)

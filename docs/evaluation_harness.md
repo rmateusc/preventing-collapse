@@ -2,6 +2,8 @@
 
 ## Status and boundaries
 
+Owner-reported HPC validation and the distributed-sampling/resource follow-up are recorded in [the validation findings](hpc_validation_followup.md). The [new runbook](hpc_smoke_tests.md) uses fresh distributed caches and checked submission/completion gates.
+
 `python -m frozen_eval.evaluate` unifies the existing shared extraction, validated caches, train-only normalization, linear probe and kNN implementations. It supports the original ConvEncoder checkpoints regardless of the training anti-collapse method, provided the saved architecture matches. No new objective, encoder update or historical training change is introduced.
 
 Formal evaluation remains gated by the unresolved window/count and aggregation questions in [the protocol record](evaluation_protocol.md). This harness does not resolve those choices. Smoke outputs are explicitly nonformal. Actual data/GPU execution is for owner-authorized NYU Cloud Bursting jobs; all local integration tests use small synthetic fixtures.
@@ -35,8 +37,10 @@ export PROJECT_ROOT="/scratch/$USER/dl_project"
 export REPO_ROOT="$PROJECT_ROOT/physical-representation-learning"
 export RUN_DIR="$PROJECT_ROOT/checkpoints/vicreg_full/active_matter-4frames-cnn-jepa-vicreg-full_2026-12-04_17-24-27"
 mkdir -p "$PROJECT_ROOT/evaluation" "$PROJECT_ROOT/logs"
+export SMOKE_ROOT
+SMOKE_ROOT=$(mktemp -d "$PROJECT_ROOT/evaluation/distributed-example-XXXXXXXX")
 # Use a new filename; noclobber protects an existing record.
-(set -o noclobber; cat > "$PROJECT_ROOT/evaluation/smoke_protocol.json" <<'JSON'
+(set -o noclobber; cat > "$SMOKE_ROOT/smoke_protocol.json" <<'JSON'
 {
   "context_frames": 4,
   "stride": 1,
@@ -58,23 +62,23 @@ python -m frozen_eval.evaluate \
     --checkpoint "$RUN_DIR/ConvEncoder_29.pth" \
     --config "$RUN_DIR/config.yaml" \
     --dataset-root "$PROJECT_ROOT/data/active_matter" \
-    --protocol "$PROJECT_ROOT/evaluation/smoke_protocol.json" \
-    --cache-root "$PROJECT_ROOT/embeddings/vicreg-smoke" \
-    --output-dir "$PROJECT_ROOT/evaluation/vicreg-smoke-01" \
-    --aggregation flatten --smoke-limit 32 --device cuda:0 --batch-size 4 \
+    --protocol "$SMOKE_ROOT/smoke_protocol.json" \
+    --cache-root "$SMOKE_ROOT/cache" \
+    --output-dir "$SMOKE_ROOT/first-run" \
+    --aggregation flatten --smoke-limit 32 --smoke-sampling distributed --device cuda:0 --batch-size 4 \
     --seed 42 --linear-epochs 3 --linear-warmup-epochs 0 \
     --knn-neighbors 1 5 --knn-weights uniform
 ```
 
-This selects deterministic leading windows only for functional checks and labels every result nonformal. It is not a baseline performance estimate. A split with fewer than k references causes an explicit error: reduce the requested k for that smoke test. Shard hashing scans the entire requested split even when only 32 windows are extracted; initialization overhead may dominate. No wall-time or throughput claim is made before measurements.
+This selects deterministic trajectory-distributed windows with a smoke-only label-diversity safeguard and labels every result nonformal. Omission of the new strategy preserves leading-window extraction; explicit `--smoke-sampling leading` also remains supported. See [sampling provenance and legacy compatibility](smoke_sampling.md). It is not a baseline performance estimate. A split with fewer than k references causes an explicit error: reduce the requested k for that smoke test. Shard hashing scans the entire requested split even when only 32 windows are extracted; initialization overhead may dominate. No wall-time or throughput claim is made before measurements.
 
 To separate GPU extraction from CPU probe fitting, run the same extraction inputs with `--mode extract`, then use the exported index:
 
 ```bash
 python -m frozen_eval.evaluate --mode both \
-    --cache-index "$PROJECT_ROOT/evaluation/vicreg-smoke-01/cache_index.json" \
-    --output-dir "$PROJECT_ROOT/evaluation/vicreg-smoke-cpu-02" \
-    --device cpu --smoke-limit 32 --seed 42 \
+    --cache-index "$SMOKE_ROOT/first-run/cache_index.json" \
+    --output-dir "$SMOKE_ROOT/cpu-run" \
+    --device cpu --smoke-limit 32 --smoke-sampling distributed --seed 42 \
     --linear-epochs 3 --linear-warmup-epochs 0 --knn-neighbors 1 5
 ```
 
@@ -118,21 +122,22 @@ JSON publication uses temporary-file replacement. An interrupted/failed run has 
 Owner-executed submission template (append the extraction/probe arguments above):
 
 ```bash
-sbatch --export=ALL --time=00:15:00 \
+bash "$REPO_ROOT/scripts/hpc/job_control.sh" submit "$SMOKE_ROOT/submission" -- \
+    --export=ALL --time=00:15:00 \
     --output="$PROJECT_ROOT/logs/%x_%j.out" \
     --error="$PROJECT_ROOT/logs/%x_%j.err" \
     "$REPO_ROOT/jobs/evaluate.sbatch" \
     --mode both \
     --checkpoint "$RUN_DIR/ConvEncoder_29.pth" --config "$RUN_DIR/config.yaml" \
     --dataset-root "$PROJECT_ROOT/data/active_matter" \
-    --protocol "$PROJECT_ROOT/evaluation/smoke_protocol.json" \
-    --cache-root "$PROJECT_ROOT/embeddings/vicreg-smoke" \
-    --output-dir "$PROJECT_ROOT/evaluation/vicreg-smoke-03" \
-    --smoke-limit 32 --device cuda:0 --batch-size 4 \
+    --protocol "$SMOKE_ROOT/smoke_protocol.json" \
+    --cache-root "$SMOKE_ROOT/cache" \
+    --output-dir "$SMOKE_ROOT/submitted-run" \
+    --smoke-limit 32 --smoke-sampling distributed --device cuda:0 --batch-size 4 \
     --linear-epochs 3 --linear-warmup-epochs 0 --knn-neighbors 1 5
 ```
 
-For cache-only CPU fitting, use `--partition=n2c48m24 --gres=none` before the script, and `--cpu` as its first script argument; also set harness `--device cpu`. Wrapper `--cpu` only disables container GPU passthrough. A leading wrapper `--check-only` validates paths/prints argv without executing the container. Scheduler help is not validation of the real container/environment.
+For cache-only CPU fitting, use `--partition=n2c48m24 --gres=none --mem=16G` before the script, and `--cpu` as its first script argument; also set harness `--device cpu`. Wrapper `--cpu` only disables container GPU passthrough. A leading wrapper `--check-only` validates paths/prints argv without executing the container. Scheduler help is not validation of the real container/environment.
 
 The new evaluation launcher and the previously added generic `jobs/experiment.sbatch` now include the brief-required `#SBATCH --requeue`. This corrects the newly identified directive gap without editing the three historical scripts. Requeue does not restore training state or resume partial evaluation; existing-output guards may require manual recovery with fresh output/cache destinations after preemption. No jobs have been submitted by the agent.
 
@@ -148,4 +153,4 @@ python3 -m frozen_eval.evaluate --help
 
 Synthetic integration tests cover mock frozen encoder → named windows → extraction/cache → linear/kNN → JSON/CSV, deterministic cache-only reuse, extraction-only behavior, mismatched/corrupt identities, overwrite refusal, protocol/test gates, selection saved before artificial test access, and ignoring unused test index entries. Launcher tests check argv forwarding and absence of any training module invocation.
 
-Real HDF5/The Well, Hydra/config composition, original ConvEncoder import, saved checkpoint reconstruction, mount/environment behavior, GPU execution and Slurm resources still require explicitly authorized HPC verification. Local missing dependencies were not installed. Resolve the formal protocol before any full evaluation, and measure initialization/throughput/storage/VRAM before estimating full costs. The [full staged HPC command sheet](hpc_smoke_tests.md) and [diagnostic harness](diagnostic_harness.md) are now available. No HPC validation has yet been performed by the agent.
+The owner reports successful real-data loading, saved encoder GPU extraction and 82 HPC tests at b80126a. Distributed membership/diversity, new resource defaults and the new workflow still require authorized HPC verification; CPU diagnostic job 58792 was pending when reported. Local missing dependencies were not installed. Resolve the formal protocol before any full evaluation, and measure initialization/throughput/storage/VRAM before estimating full costs. The [full staged HPC command sheet](hpc_smoke_tests.md) and [diagnostic harness](diagnostic_harness.md) are now available. No HPC validation has yet been performed by the agent.

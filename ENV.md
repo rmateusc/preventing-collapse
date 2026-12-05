@@ -1,5 +1,7 @@
 # Environment record
 
+Latest owner-reported HPC validation at b80126a: Python 3.11.18, PyTorch 2.8.0+cu126, NumPy 2.4.6 and Matplotlib 3.11.2; all 82 then-current tests passed. Matplotlib installation did not upgrade existing dependencies. These are owner-supplied observations, not independent agent access or a complete lockfile. See [the evidence record](docs/hpc_validation_followup.md).
+
 The reported working HPC stack is Python 3.11, PyTorch 2.8.0 (CUDA 12.6 build), torchvision 0.23.0, The Well and the dependencies in `requirements.txt`, inside the existing Singularity/Conda overlay. These versions are owner-reported; the installed environment has not been exported or independently inspected by the agent.
 
 - Core dependencies: `requirements.txt` (unchanged upstream lower bounds, not a lockfile).

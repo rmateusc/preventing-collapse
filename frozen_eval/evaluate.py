@@ -19,6 +19,7 @@ from .data import EvaluationProtocol, assert_disjoint, build_dataset
 from .encoder import canonical_json, file_sha256, load_config, load_encoder, source_provenance
 from .preprocessing import FeatureSplit, mse_metrics, training_mean_metrics
 from .probes import KNNConfig, LinearConfig, select_knn, select_linear
+from .sampling import sampling_policy, sampling_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENTITY_KEYS = ('schema_version', 'provenance', 'dataset', 'aggregation')
@@ -53,7 +54,9 @@ def parser():
     result.add_argument('--aggregation', choices=('raw', 'flatten'), help='Must agree with protocol/index')
     result.add_argument('--split', choices=('valid', 'test'), default='valid', help='Always selects on train/valid before optional test')
     result.add_argument('--allow-test', action='store_true')
-    result.add_argument('--smoke-limit', type=int, help='Nonformal deterministic leading windows, 1..128')
+    result.add_argument('--smoke-limit', type=int, help='Nonformal deterministic subset, 1..128')
+    result.add_argument('--smoke-sampling', choices=('leading', 'distributed'),
+                        help='Extraction defaults to leading; cache-only defaults to recorded provenance')
     result.add_argument('--linear-epochs', type=int)
     result.add_argument('--linear-batch-size', type=int)
     result.add_argument('--linear-lr', type=float)
@@ -68,7 +71,14 @@ def parser():
     return result
 
 
-def _check_metadata(manifest, split, *, smoke_limit, aggregation):
+def check_cache_split(entry, split):
+    # Reject a mislabeled index before opening/hashing any target/feature file.
+    if entry['expected_identity']['dataset']['split'] != split:
+        raise ValueError('Cache index split disagrees with request; files were not opened')
+
+
+def _check_metadata(manifest, split, *, smoke_limit, aggregation,
+                    smoke_sampling=None, seed=42, targets=None):
     data = manifest['dataset']
     if data['split'] != split or data['dataset'] != 'active_matter':
         raise ValueError('Cache split/dataset disagrees with requested split')
@@ -89,6 +99,7 @@ def _check_metadata(manifest, split, *, smoke_limit, aggregation):
         raise ValueError('Smoke cache does not contain the requested deterministic subset')
     if data['label_order'] != ['alpha', 'zeta'] or data['noise_std'] != 0:
         raise ValueError('Cache label order/noise is incompatible')
+    sampling_summary(data, targets=targets, requested_strategy=smoke_sampling, seed=seed)
     return protocol
 
 
@@ -101,6 +112,8 @@ def compatible(manifests):
         for key in ('protocol', 'label_order', 'preprocessing', 'formal_evaluation', 'smoke_limit'):
             if canonical_json(current['dataset'][key]) != canonical_json(first['dataset'][key]):
                 raise ValueError(f'Incompatible split preprocessing/protocol: {key}')
+        if sampling_policy(current['dataset']) != sampling_policy(first['dataset']):
+            raise ValueError('Incompatible split sampling strategy/seed')
         if current['feature_shape'] != first['feature_shape'] or current['raw_latent_shape'] != first['raw_latent_shape']:
             raise ValueError('Split latent dimensions disagree')
     # Reuse extraction integrity checks on cached metadata without opening other data.
@@ -123,6 +136,8 @@ def export_metrics(path, method, records):
 
 def run(args):
     started = time.perf_counter()
+    if args.smoke_sampling is not None and args.smoke_limit is None:
+        raise ValueError('--smoke-sampling requires --smoke-limit; formal evaluation is unchanged')
     if args.batch_size < 1:
         raise ValueError('Extraction batch-size must be positive')
     if args.split == 'test' and (not args.allow_test or args.mode == 'extract' or args.smoke_limit is not None):
@@ -171,11 +186,13 @@ def run(args):
         nonlocal config, provenance
         if args.cache_index:
             entry = entries[split]
+            check_cache_split(entry, split)
             # Index identities are trusted caller input, independently checked against files.
             values, targets, manifest = open_cache(entry['path'], entry['expected_identity'], repository_root=ROOT)
         else:
             dataset = build_dataset(args.dataset_root, config, protocol, split,
-                                    smoke_limit=args.smoke_limit, allow_test=(split == 'test' and args.allow_test))
+                                    smoke_limit=args.smoke_limit, allow_test=(split == 'test' and args.allow_test),
+                                    smoke_sampling=args.smoke_sampling or 'leading', sampling_seed=args.seed)
             datasets[split] = dataset
             assert_disjoint(*datasets.values())
             expected = {'schema_version': SCHEMA_VERSION, 'provenance': provenance,
@@ -187,7 +204,8 @@ def run(args):
                                    repository_root=ROOT, device=args.device, batch_size=args.batch_size)
             values, targets, manifest = open_cache(path, expected, repository_root=ROOT)
             entries[split] = {'path': str(path), 'expected_identity': expected}
-        _check_metadata(manifest, split, smoke_limit=args.smoke_limit, aggregation=args.aggregation)
+        _check_metadata(manifest, split, smoke_limit=args.smoke_limit, aggregation=args.aggregation,
+                        smoke_sampling=args.smoke_sampling, seed=args.seed, targets=targets)
         if config is None:
             config = manifest['provenance']['configuration']
         if args.cache_index and args.checkpoint:
@@ -246,6 +264,11 @@ def run(args):
             filename = 'linear_probe_metrics.csv' if name == 'linear' else f'{name}_metrics.csv'
             export_metrics(output / filename, name, values)
     warnings = [first['dataset']['identity_limitations']]
+    summaries = {name: sampling_summary(m['dataset'], targets=arrays[name][1]) for name, m in manifests.items()}
+    for summary in summaries.values():
+        if summary:
+            warnings.extend(summary.get('warnings', []))
+            warnings.extend(summary['target_diversity']['warnings'])
     if args.smoke_limit is not None:
         warnings.append('NONFORMAL SMOKE TEST: outputs are functional checks, not scientific performance estimates')
     if models:
@@ -261,6 +284,7 @@ def run(args):
               'checkpoint': first['provenance'], 'evaluation_source': source_provenance(ROOT),
               'software': {'torch': str(torch.__version__), 'numpy': np.__version__},
               'protocol': first['dataset']['protocol'], 'formal_evaluation': first['dataset']['formal_evaluation'],
+              'smoke_sampling': summaries,
               'split_counts': {name: m['sample_count'] for name, m in manifests.items()},
               'full_split_counts': {name: m['dataset']['full_split_count'] for name, m in manifests.items()},
               'feature_shape': first['feature_shape'], 'raw_latent_shape': first['raw_latent_shape'],

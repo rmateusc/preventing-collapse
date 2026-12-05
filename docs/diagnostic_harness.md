@@ -10,6 +10,8 @@ Formal window/count and aggregation choices are still unresolved. Nothing in thi
 
 ## Inputs and selection
 
+The [distributed sampling follow-up](smoke_sampling.md) adds `--smoke-sampling distributed|leading` to live and cache-only modes. Live omission defaults to leading; cache-only omission respects recorded provenance. Explicit distributed requests require the original seed. Sampling is nonformal only; no protocol gate is relaxed.
+
 Use exactly one input mode:
 
 - `--checkpoint PATH`: one encoder, with `--config`, `--dataset-root`, `--protocol`, `--cache-root` and a fresh `--output-dir`.
@@ -81,17 +83,18 @@ The root manifest records source hashes, diagnostic configuration, protocol, for
 
 ## Launcher and examples
 
-`jobs/diagnose.sbatch` defaults to course account, CPU partition `n2c48m24`, four CPUs, 32 GB, 15 minutes, and requeue. It calls only the diagnostic module through the existing read-only container runner. GPU extraction requires overriding scheduler partition/GRES, passing leading wrapper `--gpu`, and passing Python `--device cuda:0`. `--check-only` is a leading wrapper option; it checks runner paths without executing a container. It is not a real environment test.
+`jobs/diagnose.sbatch` defaults to course account, CPU partition `n2c48m24`, four CPUs, 16 GB, 15 minutes, and requeue. It calls only the diagnostic module through the existing read-only container runner. GPU extraction requires overriding scheduler partition/GRES and explicitly requesting `--mem=32G`, passing leading wrapper `--gpu`, and passing Python `--device cuda:0`. `--check-only` is a leading wrapper option; it checks runner paths without executing a container. It is not a real environment test.
 
-Cached functional example, for owner execution on HPC:
+Cached functional example, for owner execution on HPC after creating CHECK_ROOT and completing extraction in [the runbook](hpc_smoke_tests.md):
 
 ```bash
-sbatch --export=ALL \
+bash "$REPO_ROOT/scripts/hpc/job_control.sh" submit "$CHECK_ROOT/jobs/diagnostic-example" -- \
+  --export=ALL --partition=n2c48m24 --gres=none --mem=16G \
   --output="$PROJECT_ROOT/logs/%x_%j.out" --error="$PROJECT_ROOT/logs/%x_%j.err" \
   "$REPO_ROOT/jobs/diagnose.sbatch" \
-  --cache-index "$PROJECT_ROOT/evaluation/vicreg-smoke-01/cache_index.json" \
-  --output-dir "$PROJECT_ROOT/evaluation/vicreg-diagnostics-smoke-01" \
-  --split valid --levels sample channel --smoke-limit 32 --seed 42 \
+  --cache-index "$CHECK_ROOT/extraction-29/cache_index.json" \
+  --output-dir "$CHECK_ROOT/diagnostic-example" \
+  --split valid --levels sample channel --smoke-limit 32 --smoke-sampling distributed --seed 42 \
   --max-spectral-observations 32 --max-spectral-matrix-dim 128 \
   --plot-samples 32 --parameter-plots --pca-fit-samples 32
 ```
@@ -105,3 +108,5 @@ The full [staged HPC command sheet](hpc_smoke_tests.md) covers environment verif
 Synthetic tests cover image creation/reproducibility, zero/constant handling, absence of optional labels, training-only PCA and inverse/test guards, validation prediction alignment, epoch discovery, sorted cache-only/live trajectories, sample-order mismatch, diagnostic selection, complete mock extraction→probe→diagnostic→plot→CSV/JSON integration, and CPU/GPU wrapper argument forwarding.
 
 High rank does not guarantee useful physics, low rank need not be undesirable, residual covariance loss does not prove collapse, PCA separation is not a probe score, and different regularization losses need not share comparable magnitudes. Combine diagnostics with standardized alpha/zeta regression after the formal evaluation protocol is resolved.
+
+Owner-reported validation at b80126a and the accepted-but-not-completed 16G diagnostic submission are recorded in [the HPC findings](hpc_validation_followup.md). Acceptance does not establish actual peak memory or successful execution. Use the new submission/completion helper and fresh output paths; preserve existing leading caches.

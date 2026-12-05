@@ -42,12 +42,13 @@ class DiagnosticHarnessTests(unittest.TestCase):
             model, provenance = load_encoder(path, config, device, encoder_factory=fixtures.TinyEncoder)
             self.encoders.append(model)
             return model, provenance
-        def dataset(root, config, protocol, split, *, smoke_limit=None, allow_test=False):
+        def dataset(root, config, protocol, split, *, smoke_limit=None, allow_test=False, smoke_sampling='leading', sampling_seed=42):
             self.assertIn(split, ('train', 'valid'))
             self.opened.append(split)
             return NamedWindowDataset(fixtures.TinyBase(split), {f'{split}.h5': np.array([[-3., 2.], [1., 8.]])},
                                       [{'file': f'{split}.h5', 'sha256': f'synthetic-{split}'}], protocol,
-                                      split, smoke_limit=smoke_limit, allow_test=allow_test)
+                                      split, smoke_limit=smoke_limit, allow_test=allow_test,
+                                  smoke_sampling=smoke_sampling, sampling_seed=sampling_seed)
         patch.object(evaluate, 'load_encoder', side_effect=load).start()
         patch.object(evaluate, 'build_dataset', side_effect=dataset).start()
 

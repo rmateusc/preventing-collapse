@@ -1,5 +1,7 @@
 # Implementation review — Milestones 1–3
 
+Historical review snapshot: the final combined milestone increment was subsequently committed as 863b37c, and the histogram fix as b80126a. [Current owner-reported HPC validation](hpc_validation_followup.md) and the [distributed smoke/resource follow-up](smoke_sampling.md) supersede pending status/test counts below without rewriting this historical snapshot.
+
 ## Review status and Git workflow
 
 This is the review record for the final **uncommitted** combined Milestone 3.2/3.3 increment. The owner requested combining those increments, changing the original nine-commit plan to eight implementation commits. Seven preceding commits have been manually completed. No commit, push, PR, merge, HPC connection or job submission has been performed by the coding agent.

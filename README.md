@@ -17,6 +17,8 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [Representation statistics and spectral diagnostics](docs/representation_diagnostics.md)
 - [Diagnostic plots and checkpoint trajectory harness](docs/diagnostic_harness.md)
 - [Owner-executed HPC smoke-test command sheet](docs/hpc_smoke_tests.md)
+- [Distributed smoke sampling and cache compatibility](docs/smoke_sampling.md)
+- [Owner-reported HPC validation findings](docs/hpc_validation_followup.md)
 - [Implementation review and remaining validation](docs/implementation_review.md)
 
 ## Repository map
