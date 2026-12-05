@@ -15,6 +15,9 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [Frozen linear and kNN probes](docs/frozen_probes.md)
 - [Unified evaluation CLI and HPC launcher](docs/evaluation_harness.md)
 - [Representation statistics and spectral diagnostics](docs/representation_diagnostics.md)
+- [Diagnostic plots and checkpoint trajectory harness](docs/diagnostic_harness.md)
+- [Owner-executed HPC smoke-test command sheet](docs/hpc_smoke_tests.md)
+- [Implementation review and remaining validation](docs/implementation_review.md)
 
 ## Repository map
 
@@ -26,7 +29,8 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 | `scripts/` | Original dataset-specific launchers and environment template |
 | `jobs/` | Historical NYU SLURM scripts, including the full VICReg run |
 | `docs/` | Shared scientific and technical documentation |
-| `requirements.txt` | Upstream dependency requirements; not an environment lockfile |
+| `requirements.txt` | Upstream core requirements; not a lockfile |
+| `ENV.md`, `requirements-visualization.txt` | Environment evidence and optional plotting dependency |
 
 ## Execution boundaries
 

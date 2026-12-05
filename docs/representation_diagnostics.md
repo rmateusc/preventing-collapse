@@ -2,7 +2,7 @@
 
 ## Scope and interpretation
 
-`frozen_eval/diagnostics.py` computes representation statistics without training or accessing physical labels. It complements frozen linear/kNN performance and does not return an automatic “healthy/collapsed” verdict. This increment supplies mathematical routines and cache adapters; plotting is Commit 3.2, and diagnostic CLI/checkpoint trajectories are Commit 3.3.
+`frozen_eval/diagnostics.py` computes representation statistics without training or accessing physical labels. It complements frozen linear/kNN performance and does not return an automatic “healthy/collapsed” verdict. This increment supplies mathematical routines and cache adapters; headless plotting and diagnostic CLI/checkpoint trajectories are implemented in the [combined 3.2/3.3 increment](diagnostic_harness.md), as requested by the owner.
 
 No project embeddings or checkpoint statistics have been measured locally. All tests use artificial arrays. High effective rank does not guarantee useful physical information; low rank can reflect a useful low-dimensional physical subspace. Sample-limited empirical rank and residual covariance loss are not proof of learned dimensional collapse.
 
@@ -109,7 +109,7 @@ result = diagnose(view, DiagnosticsConfig(seed=42))
 channel_result = diagnose(view_from_cache(features, manifest, level="channel"))
 ```
 
-Targets are not consumed by diagnostics. The programmatic result contains `representation`, `configuration`, `basic`, `off_diagonal`, `pairwise`, `spectral`, and interpretation warnings. This increment does not write project result files or add a CLI. Shared diagnostic artifact exports and checkpoint trajectories come in Commit 3.3; no duplicate checkpoint/data handling is introduced.
+Targets are not consumed by diagnostics. The programmatic result contains `representation`, `configuration`, `basic`, `off_diagonal`, `pairwise`, `spectral`, and interpretation warnings. The mathematical API itself does not write files. The combined [diagnostic harness](diagnostic_harness.md) adds structured exports, figures and checkpoint trajectories; no duplicate checkpoint/data handling is introduced.
 
 ## Local tests and scientific limits
 

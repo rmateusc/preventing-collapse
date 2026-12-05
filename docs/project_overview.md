@@ -6,7 +6,7 @@ See [assignment evidence and the current evaluation protocol](evaluation_protoco
 
 Study whether learned representations of Active Matter retain physical information while avoiding complete or dimensional collapse. Compare standardized frozen linear and kNN regression with representation statistics; high rank alone does not establish physical usefulness.
 
-The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. The `frozen_eval/` package provides extraction, provenance-checked caches, [linear/kNN probes](frozen_probes.md), the [evaluation CLI](evaluation_harness.md), and core [representation statistics](representation_diagnostics.md). Formal protocol gates remain in place. Plotting and the diagnostic/trajectory harness are subsequent increments. No novel training objective is included in this implementation phase.
+The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. The `frozen_eval/` package provides extraction, provenance-checked caches, [linear/kNN probes](frozen_probes.md), the [evaluation CLI](evaluation_harness.md), and core [representation statistics](representation_diagnostics.md). Formal protocol gates remain in place. Headless plotting and the [diagnostic/trajectory harness](diagnostic_harness.md) are now implemented; actual HPC validation and formal protocol resolution remain pending. No novel training objective is included in this implementation phase.
 
 ## Requirements and open protocol decisions
 
@@ -86,7 +86,7 @@ Document these limitations without repairing or rerunning the historical trainin
 
 ## Development and compute conventions
 
-Use one development branch, `probes-diagnostics`, with nine planned manually reviewed increments: documentation; HPC setup; result provenance; extraction; probes; evaluation harness; statistics; plotting; diagnostic integration. The owner stages and commits each increment; do not start the next until the preceding commit is confirmed complete.
+Use one development branch, `probes-diagnostics`, with eight manually reviewed implementation increments: documentation; HPC setup; result provenance; extraction; probes; evaluation harness; statistics; and combined plotting/diagnostic integration. The owner explicitly combined the original final two increments. The owner stages and commits each increment; do not start the next until the preceding commit is confirmed complete.
 
 Local work is limited to source/documentation development and small explicitly synthetic correctness tests. Such tests are not scientific experiments. Do not download Active Matter locally, install the HPC stack on the Mac, connect to HPC autonomously, submit jobs, or modify checkpoints. Future HPC command sheets are prepared for owner execution.
 

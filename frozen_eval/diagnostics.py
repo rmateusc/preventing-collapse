@@ -269,7 +269,7 @@ def _observation_pairs(n, maximum, seed):
     return np.asarray(sorted(pairs), dtype=np.int64), False
 
 
-def _pairwise(view, cfg):
+def _pairwise(view, cfg, *, include_values=False):
     pairs, exact = _observation_pairs(view.n, cfg.pairwise_pairs, cfg.seed + 2)
     squared_distance, dot, na, nb = (np.zeros(len(pairs)) for _ in range(4))
     for start in range(0, view.d, cfg.feature_block_size):
@@ -283,46 +283,55 @@ def _pairwise(view, cfg):
     norma, normb = np.sqrt(na), np.sqrt(nb)
     valid = (norma > cfg.cosine_norm_epsilon) & (normb > cfg.cosine_norm_epsilon)
     cosine = np.clip(dot[valid] / norma[valid] / normb[valid], -1., 1.)
-    return {'method': 'all_unordered_distinct_pairs' if exact else 'uniform_unordered_pairs_without_replacement',
+    result = {'method': 'all_unordered_distinct_pairs' if exact else 'uniform_unordered_pairs_without_replacement',
             'pair_count': len(pairs), 'total_possible_pairs': view.n * (view.n - 1) // 2,
             'self_pairs_excluded': True, 'seed': cfg.seed + 2,
             'undefined_cosine_pairs': int((~valid).sum()),
             'cosine_similarity': _summary(cosine),
             'euclidean_distance': _summary(np.sqrt(squared_distance))}
+    if include_values:
+        result['cosine_values'] = cosine.tolist()
+        result['euclidean_values'] = np.sqrt(squared_distance).tolist()
+    return result
 
 
-def diagnose(view, config=DiagnosticsConfig()):
+def diagnose(view, config=DiagnosticsConfig(), *, sections=None):
     """Compute diagnostics, not a categorical verdict or a downstream quality score."""
     config.validate()
-    use_covariance = view.d <= min(view.n, config.max_spectral_matrix_dim)
+    sections = set(sections or ('basic', 'spectral', 'off_diagonal', 'pairwise'))
+    if sections - {'basic', 'spectral', 'off_diagonal', 'pairwise'}:
+        raise ValueError('Unknown diagnostic section')
+    use_covariance = view.d <= min(view.n, config.max_spectral_matrix_dim) and bool(sections & {'spectral', 'off_diagonal'})
     try:
         with np.errstate(over='raise', invalid='raise', divide='raise'):
             mean, variance, covariance, norms = _moments(view, config, use_covariance)
-            if covariance is not None:
-                eigenvalues = np.linalg.eigvalsh(covariance)
-                spectral_n = view.n
-                indices = None
-                method = 'streaming_full_feature_covariance'
-            else:
-                spectral_n = min(view.n, config.max_spectral_observations, config.max_spectral_matrix_dim)
-                rng = np.random.default_rng(config.seed)
-                indices = np.arange(view.n) if spectral_n == view.n else np.sort(rng.choice(view.n, spectral_n, replace=False))
-                gram = np.zeros((spectral_n, spectral_n))
-                for start in range(0, view.d, config.feature_block_size):
-                    columns = np.arange(start, min(start + config.feature_block_size, view.d))
-                    block = view.read(indices, columns)
-                    block -= block[0] + (block - block[0]).mean(axis=0)
-                    gram += block @ block.T
-                eigenvalues = np.linalg.eigvalsh(gram / (spectral_n - 1))
-                method = 'feature_blocked_centered_observation_gram'
-            spectrum = spectral_summary(eigenvalues, spectral_n, view.d,
-                                        rank_rtol=config.rank_rtol, rank_atol=config.rank_atol,
-                                        negative_rtol=config.negative_eigenvalue_rtol)
-            spectrum.update({'method': method, 'observation_count': spectral_n,
-                             'full_observation_count': view.n, 'subsampled': spectral_n != view.n,
-                             'observation_indices': indices.tolist() if indices is not None else None,
-                             'seed': config.seed, 'centered_on': 'spectral observations',
-                             'full_data_attainable_rank': min(view.n - 1, view.d)})
+            spectrum, spectral_n = None, view.n
+            if 'spectral' in sections:
+                if covariance is not None:
+                    eigenvalues = np.linalg.eigvalsh(covariance)
+                    spectral_n = view.n
+                    indices = None
+                    method = 'streaming_full_feature_covariance'
+                else:
+                    spectral_n = min(view.n, config.max_spectral_observations, config.max_spectral_matrix_dim)
+                    rng = np.random.default_rng(config.seed)
+                    indices = np.arange(view.n) if spectral_n == view.n else np.sort(rng.choice(view.n, spectral_n, replace=False))
+                    gram = np.zeros((spectral_n, spectral_n))
+                    for start in range(0, view.d, config.feature_block_size):
+                        columns = np.arange(start, min(start + config.feature_block_size, view.d))
+                        block = view.read(indices, columns)
+                        block -= block[0] + (block - block[0]).mean(axis=0)
+                        gram += block @ block.T
+                    eigenvalues = np.linalg.eigvalsh(gram / (spectral_n - 1))
+                    method = 'feature_blocked_centered_observation_gram'
+                spectrum = spectral_summary(eigenvalues, spectral_n, view.d,
+                                            rank_rtol=config.rank_rtol, rank_atol=config.rank_atol,
+                                            negative_rtol=config.negative_eigenvalue_rtol)
+                spectrum.update({'method': method, 'observation_count': spectral_n,
+                                 'full_observation_count': view.n, 'subsampled': spectral_n != view.n,
+                                 'observation_indices': indices.tolist() if indices is not None else None,
+                                 'seed': config.seed, 'centered_on': 'spectral observations',
+                                 'full_data_attainable_rank': min(view.n - 1, view.d)})
             std = np.sqrt(variance)
             basic = {'per_dimension_mean': mean.tolist(), 'per_dimension_variance': variance.tolist(),
                      'per_dimension_std': std.tolist(), 'variance_ddof': 1,
@@ -330,18 +339,19 @@ def diagnose(view, config=DiagnosticsConfig()):
                      'near_constant_dimension_fraction': float(np.mean(std <= config.near_constant_std)),
                      'near_constant_std_threshold': config.near_constant_std,
                      'embedding_norm': norms, 'covariance_trace': float(variance.sum())}
-            off_diagonal = _off_diagonal(view, config, mean, variance, covariance)
-            pairwise = _pairwise(view, config)
+            off_diagonal = _off_diagonal(view, config, mean, variance, covariance) if 'off_diagonal' in sections else None
+            pairwise = _pairwise(view, config) if 'pairwise' in sections else None
     except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise ValueError(f'Diagnostics numerical failure: {exc}') from exc
     warnings = ['Rank alone does not establish physical usefulness or learned collapse.',
                 'Empirical covariance rank cannot exceed min(observations-1, features).']
     if spectral_n != view.n:
         warnings.append('Spectrum uses a deterministic observation subset; its trace/rank are not full-data estimates without qualification.')
-    if covariance is None:
+    if covariance is None and 'off_diagonal' in sections:
         warnings.append('Off-diagonal magnitudes estimate full-observation statistics over sampled feature pairs.')
     if view.level == 'channel':
         warnings.append('Channel observations include correlated positions; observation count is not an independent-sample count. This is not a reproduction of chunked predictor/target VICReg loss.')
     return {'schema_version': 1, 'representation': view.metadata(), 'configuration': asdict(config),
+            'requested_sections': sorted(sections | {'basic'}),
             'basic': basic, 'off_diagonal': off_diagonal, 'pairwise': pairwise,
             'spectral': spectrum, 'warnings': warnings}

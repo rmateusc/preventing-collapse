@@ -1,0 +1,3 @@
+# Optional plotting dependency; install only in a reviewed HPC environment.
+# Core requirements remain in requirements.txt. Export resolved versions on HPC.
+matplotlib>=3.5

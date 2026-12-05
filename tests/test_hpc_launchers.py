@@ -95,6 +95,16 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual('--nv' in argv, not flags)
             self.assertNotIn('physics_jepa.train_jepa', argv)
 
+    def test_diagnostic_job_uses_cpu_by_default_and_forwards_epochs(self):
+        arguments = ['--checkpoint-dir', 'path with spaces', '--epochs', '1', '29', '--output-dir', 'result']
+        for flags in ([], ['--gpu']):
+            result = self.run_script(*flags, *arguments, script=ROOT / 'jobs/diagnose.sbatch')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            argv = json.loads(self.capture.read_text())
+            self.assertEqual(argv[-(len(arguments) + 3):], ['python', '-m', 'frozen_eval.diagnose', *arguments])
+            self.assertEqual('--nv' in argv, bool(flags))
+            self.assertNotIn('physics_jepa.train_jepa', argv)
+
 
 if __name__ == '__main__':
     unittest.main()
