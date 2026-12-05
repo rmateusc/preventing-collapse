@@ -177,9 +177,9 @@ sbatch --export=ALL --job-name=vicreg-future --time=14:00:00 \
 
 No training is the default: a missing explicit command fails. Override `--account`, `--partition`, `--cpus-per-task`, `--mem`, `--time`, and GPU resources with site-approved values as needed. The default job requests one A100. CPU-only execution requires **both** `--cpu` for the runner and an appropriate CPU SLURM partition/resource request (for example an approved partition with `--gres=none`); `--cpu` alone only omits container GPU passthrough. Ask the cluster documentation for the correct CPU partition rather than assuming one.
 
-For evaluation, pass the future evaluation module and its arguments through the same launcher once implemented. No evaluation CLI is supplied in this increment; do not substitute the currently incompatible historical linear path. Use `$PROJECT_ROOT/evaluation` for outputs and never a checkpoint path. The method-specific evaluation launcher belongs to Commit 2.3.
+For evaluation, pass `python -m frozen_eval.evaluate` and its arguments through the generic launcher, or use the dedicated evaluation job. Use the [frozen evaluation harness](evaluation_harness.md) added in Commit 2.3; do not substitute the currently incompatible historical linear path. Use `$PROJECT_ROOT/evaluation` for outputs and never a checkpoint path. The method-specific `jobs/evaluate.sbatch` launcher is now available.
 
-SLURM requeue is not full training-state restoration: the instructor checkpoints contain component weights only. The new generic job does not add automatic requeue or resume behavior.
+SLURM requeue is not full training-state restoration: the instructor checkpoints contain component weights only. The new generic job and evaluation launcher now include the brief-required requeue directive (added in Commit 2.3); neither implements full state restoration. Interrupted evaluation may require fresh output/cache destinations.
 
 ## Local verification and remaining HPC checks
 

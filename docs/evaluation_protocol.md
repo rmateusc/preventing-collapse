@@ -9,7 +9,7 @@ Confirmed requirements:
 - Page 1: Active Matter only; 11 channels, processed resolution 224×224, raw simulations 81 steps; stated sample counts 8,750 train, 1,200 validation, 1,300 test.
 - Pages 3–4: fixed data/splits/evaluation; reference YAML is an initial single-GPU configuration. Compare VICReg, SIGReg, and no anti-collapse term, then an original criterion. No alternative objectives are implemented in the current infrastructure phase.
 - Page 4: freeze the encoder; use both a single linear layer and kNN regression on continuous alpha/zeta, z-score normalization and MSE. Classification, MLP/attentive heads, and backbone finetuning are prohibited. The brief acknowledges that the original linear probe is broken.
-- Pages 5–7: Cloud Bursting via OOD, course allocation, 300 GPU hours per student; CPU partition `n2c48m24`; A100 partitions `c12m85-a100-1` and `c24m170-a100-2`. Checkpoint/restart and `#SBATCH --requeue` are required. The current generic `jobs/experiment.sbatch` lacks requeue; this newly identified compliance gap needs a scoped follow-up. Requeue also does not fix weights-only checkpoint resume.
+- Pages 5–7: Cloud Bursting via OOD, course allocation, 300 GPU hours per student; CPU partition `n2c48m24`; A100 partitions `c12m85-a100-1` and `c24m170-a100-2`. Checkpoint/restart and `#SBATCH --requeue` are required. The new generic `jobs/experiment.sbatch` and evaluation launcher now include requeue (corrected in Commit 2.3); historical scripts are preserved. Requeue also does not fix weights-only checkpoint resume.
 - Page 7: train from scratch, Active Matter only, total model parameters strictly below 100 million; train-only weight updates, validation for selection, test only for final evaluation. Encoder/predictor and training configuration changes are allowed in research, but the owner currently requires preserving the instructor source/baseline.
 - Pages 7–8: teams of 3–4, 6–8-page ICML 2026 report, contributions and LLM-use statement, compute accounting, code/configs/backbone weights/logs/evaluation script and `ENV.md`/requirements. Final due date and presentation format are deferred. Large submission artifacts remain on HPC rather than in Git.
 
@@ -45,7 +45,7 @@ Inventory hashes require a sequential read of every requested split shard, which
 
 ## Programmatic interface (HPC only for actual data)
 
-The unified CLI belongs to Commit 2.3. The shared interfaces below are available now; this example is a nonformal train-only functional smoke test, not a scientific run or submission command:
+The [unified CLI](evaluation_harness.md) is available in Commit 2.3. The shared interfaces below are available now; this example is a nonformal train-only functional smoke test, not a scientific run or submission command:
 
 ```python
 from pathlib import Path
@@ -82,4 +82,4 @@ Construct train/valid adapters separately and call `assert_disjoint(train, valid
 
 Run `python3 -m unittest discover -s tests -v`. Synthetic tests cover checkpoint shapes/prefixes/freezing, mutation detection, raw/flatten dimensions, order/label alignment, partial batches, deterministic mock inference, cache checksums/metadata, outside-repository storage, split overlap, protocol/count gates and named targets.
 
-The local interpreter has torch and NumPy, but lacks h5py, Hydra/OmegaConf, timm and The Well. No dependencies were installed. Therefore actual HDF5 inspection, original ConvEncoder import/config composition and real checkpoint reconstruction remain HPC integration checks; tests use tiny injected encoders and mocked base datasets. No real-data extraction, project-data probe fit, project data access or scientific result occurred locally; only synthetic correctness tests were run. Single-layer linear/kNN fitting is now implemented in Commit 2.2; see [probe methods](frozen_probes.md). The unified harness is still pending.
+The local interpreter has torch and NumPy, but lacks h5py, Hydra/OmegaConf, timm and The Well. No dependencies were installed. Therefore actual HDF5 inspection, original ConvEncoder import/config composition and real checkpoint reconstruction remain HPC integration checks; tests use tiny injected encoders and mocked base datasets. No real-data extraction, project-data probe fit, project data access or scientific result occurred locally; only synthetic correctness tests were run. Single-layer linear/kNN fitting is now implemented in Commit 2.2; see [probe methods](frozen_probes.md). The [unified harness](evaluation_harness.md) is now available.

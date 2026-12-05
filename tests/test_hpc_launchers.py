@@ -85,6 +85,16 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.capture.read_text())[-2:], ['python', 'space arg'])
 
+    def test_evaluation_job_delegates_only_to_evaluation(self):
+        arguments = ['--mode', 'knn', '--cache-index', 'path with spaces', '--output-dir', 'result']
+        for flags in ([], ['--cpu']):
+            result = self.run_script(*flags, *arguments, script=ROOT / 'jobs/evaluate.sbatch')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            argv = json.loads(self.capture.read_text())
+            self.assertEqual(argv[-(len(arguments) + 3):], ['python', '-m', 'frozen_eval.evaluate', *arguments])
+            self.assertEqual('--nv' in argv, not flags)
+            self.assertNotIn('physics_jepa.train_jepa', argv)
+
 
 if __name__ == '__main__':
     unittest.main()

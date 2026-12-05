@@ -2,7 +2,7 @@
 
 ## Scope
 
-Commit 2.2 adds programmatic probes on the [shared extraction/cache format](evaluation_protocol.md). The CLI, structured result writer, cross-cache provenance checks and evaluation SLURM launcher belong to Commit 2.3. Formal project runs remain blocked on the unresolved evaluation window/count and aggregation protocol; this code does not select those choices or authorize test access.
+Commit 2.2 adds programmatic probes on the [shared extraction/cache format](evaluation_protocol.md). The [CLI, structured results, cross-cache provenance checks and evaluation SLURM launcher](evaluation_harness.md) are available in Commit 2.3. Formal project runs remain blocked on the unresolved evaluation window/count and aggregation protocol; this code does not select those choices or authorize test access.
 
 The original linear probe is not reused because it flattens the latent map into a head with an incompatible input width and uses fixed normalization constants. The new probe retains a single `torch.nn.Linear`, normalized-target MSE and AdamW. It has no encoder reference and cannot update a backbone. Instructor source remains unchanged.
 
@@ -10,7 +10,7 @@ The original linear probe is not reused because it flattens the latent map into 
 
 `FeatureSplit` holds a 2D real NumPy array or memmap, aligned N×2 physical targets ordered **alpha, zeta**, canonical `train`/`valid`/`test` split and unique ordered string sample IDs. It checks finite values in chunks. `FeatureSplit.from_cache` consumes arrays returned by `cache.open_cache`; do not bypass cache identity/checksum validation. It refuses raw latent maps and implicit pooling. Nonformal caches need explicit `allow_smoke=True` and remain functional tests, not scientific results.
 
-The low-level array interfaces cannot authenticate externally supplied arrays, split labels or sample IDs. Callers must use verified cache identities, matching checkpoint/config/protocol, and split-integrity checks. Full harness enforcement is the next increment. Distinct split-tagged window IDs alone do not establish trajectory independence; retain the extraction layer's overlap evidence and limitations.
+The low-level array interfaces cannot authenticate externally supplied arrays, split labels or sample IDs. Callers must use verified cache identities, matching checkpoint/config/protocol, and split-integrity checks. The unified harness enforces these checks for consumed caches; direct low-level callers remain responsible for them. Distinct split-tagged window IDs alone do not establish trajectory independence; retain the extraction layer's overlap evidence and limitations.
 
 `TargetNormalizer.fit` accepts **train only**. It streams float64 Welford statistics, using population standard deviation (`ddof=0`). The exact training means/scales are reused for validation/test; labels are never normalized independently per split. Transform/inverse methods preserve order. Metadata records fitted count, means, empirical standard deviations, scales and policy. No feature normalization, PCA, or nonlinear preprocessing is applied to either method.
 

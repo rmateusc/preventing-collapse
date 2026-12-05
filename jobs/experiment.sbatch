@@ -8,6 +8,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --time=00:15:00
+#SBATCH --requeue
 
 # Generic explicit-command launcher. Set output/error paths in sbatch invocation.
 set -euo pipefail
