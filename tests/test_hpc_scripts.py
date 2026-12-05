@@ -256,10 +256,12 @@ def run_shell_sh(tmp_path, *args, **env_extra):
 def test_shell_sh_from_an_ood_terminal_starts_a_new_job(tmp_path):
     r, args, env = run_shell_sh(tmp_path, SLURM_JOB_ID="5", SLURM_JOBID="5")
     assert r.returncode == 0, r.stderr
-    assert "--partition=interactive" in args and "--pty" in args
+    assert "--partition=interactive" in args and "--pty" in args and "--mem=1G" in args    # its nodes have 1.5 GB
     assert "SLURM_JOB_ID=" not in env and "SLURM_JOBID=" not in env   # else srun starts a step of job 5
     r, args, _ = run_shell_sh(tmp_path, "--gpu", SLURM_JOB_ID="5")
     assert "--partition=c12m85-a100-1" in args and "--gres=gpu:1" in args
+    r, args, _ = run_shell_sh(tmp_path, "--cpu", "--mem", "20G", SLURM_JOB_ID="5")
+    assert "--partition=n2c48m24" in args and "--mem=20G" in args and "--cpus-per-task=4" in args
 
 
 def test_shell_sh_refuses_a_plain_ssh_shell(tmp_path):

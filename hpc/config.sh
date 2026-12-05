@@ -13,8 +13,9 @@
 : "${PC_ACCOUNT:=${SBATCH_ACCOUNT:-ds_ga_1008_002-2026fa}}"
 # sbatch options of the three kinds of job. Cloud Bursting needs the partition named:
 #   c12m85-a100-1   1 x A100 40 GB, 12 CPUs, 85 GB    (GPU jobs; c24m170-a100-2 has 2 GPUs: this code uses 1)
-#   n2c48m24        CPU only                          (environment build, download, analysis)
-#   interactive     interactive jobs
+#   n2c48m24        24 CPUs, 23.5 GB, no GPU          (environment build, download, analysis)
+#   interactive     2 CPUs, 1.5 GB                    (small interactive jobs)
+# (sinfo, 2026-12-05: no partition time limit; the limit is the 300 GPU hours per student.)
 # GPU instances whose GPU utilization stays low for 20 minutes are shut down: never CPU work on a GPU node.
 : "${PC_SBATCH_GPU:=--partition=c12m85-a100-1 --gres=gpu:1}"
 : "${PC_SBATCH_CPU:=--partition=n2c48m24}"

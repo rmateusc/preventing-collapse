@@ -17,8 +17,9 @@ student runs the same commands with their own files, jobs and limits.
 | Account | `ds_ga_1008_002-2026fa`, the same for every student. It is the default in `hpc/config.sh`. |
 | Budget | **300 GPU hours per student** (18,000 minutes), plenty of CPU time |
 | GPU jobs | partition `c12m85-a100-1`: 1 × A100 40 GB, 12 CPUs, 85 GB. (`c24m170-a100-2` has 2 GPUs; this code uses 1, so it would only double the cost.) |
-| CPU jobs | partition `n2c48m24` |
-| Interactive | partition `interactive` |
+| CPU jobs | partition `n2c48m24`: 24 CPUs, 23.5 GB |
+| Interactive | partition `interactive`: 2 CPUs, **1.5 GB** |
+| Time limits | none per partition (`sinfo`, 2026-12-05); the GPU-hour budget is the limit |
 | **Idle GPU** | **a GCP instance whose GPU utilization was low over the previous 20 minutes is shut down** |
 
 Consequences for these scripts:
@@ -140,15 +141,17 @@ root-mapped namespace`.
 
 ### 5. Logins (once)
 
-Tracking is online by default (wandb entity `preventing-collapse`; you must be a member of it). Log
-in from a container shell:
+Tracking is online by default (wandb entity `preventing-collapse`; you must be a member of it).
+The OnDemand terminal is already a job on a compute node, so run the logins in the container right
+there, once `pc-setup` has finished:
 
 ```bash
-hpc/shell.sh                   # a new job on the interactive partition, then a shell in the container
-wandb login                    # writes ~/.netrc; jobs read it from there
-hf auth login                  # optional; token goes to $HF_HOME on scratch
-exit
+hpc/container.sh wandb login       # writes ~/.netrc; jobs read it from there
+hpc/container.sh hf auth login     # optional; token goes to $HF_HOME on scratch
 ```
+
+(`hpc/shell.sh` opens a container shell on a new node instead: `--cpu` for the CPU partition, `--gpu`
+for an A100. Without either it uses the `interactive` partition, whose nodes have 1.5 GB of RAM.)
 
 Alternatively run with `export WANDB_MODE=offline` before submitting, and later run `wandb sync`
 on the folders in `/scratch/$USER/preventing-collapse/wandb/`.
@@ -256,17 +259,21 @@ Any one-off command in the container, as a batch job:
   `hpc/submit_setup.sh --no-smoke` again. Never `uv sync` inside a job; `/ext3/env.sh` sets `UV_NO_SYNC`.
 - The editable install points at `~/preventing-collapse`. If the clone moves, rebuild with `--rebuild`.
 
+## Checked on the cluster (`hpc/check_cluster.sh`, 2026-12-05)
+
+- Runtime `singularity-ce 4.5.0` (no `apptainer` command); the build image
+  `cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif` and the overlay template exist.
+- `/scratch/$USER` exists; `/home` and `/scratch` are the same NFS file system (65 TB, 95 % full).
+- PyPI, GitHub, astral.sh, Hugging Face and wandb are reachable from a CPU node. `tmux` is not installed.
+- Partition sizes and limits: see the table at the top.
+
 ## Open points, to settle on the first real test
 
-- **Image.** The build uses the first of `PC_SIF_CANDIDATES` that exists, else the newest Ubuntu 22/24
-  image in `/share/apps/images`. torch 2.15's PyPI wheel brings its own CUDA 13.2 runtime, so the
-  image's CUDA version should not matter. The driver must support CUDA 13. If the smoke test reports
-  `torch.cuda.is_available()` False on an A100, the driver is the first suspect.
-- **`apptainer` vs `singularity`, `--fakeroot`**: detected and tried automatically; the build log says
-  which was used.
-- **Time limits and memory of the partitions**: shown by `hpc/check_cluster.sh`. The CPU jobs request
-  at most 16 GB, in case `n2c48m24` means 24 GB of RAM.
-- **Data-loader throughput vs. the 20-minute idle-GPU rule** (step 6): the most likely real problem.
+- **`--fakeroot` or not** with singularity-ce: tried automatically; the build log says which worked.
+- **Driver**: torch 2.15's PyPI wheel brings its own CUDA 13.2 runtime, so the driver on the A100
+  nodes must support CUDA 13. If the smoke test reports CUDA as not available, that is the first suspect.
+- **Data-loader throughput vs. the 20-minute idle-GPU rule** (step 6): the most likely real problem,
+  all the more because the data is read over NFS.
 - `sacct` must work inside jobs for `--chain`. If it does not, a continuation runs anyway, and
   `hpc/train.sh` still resumes or exits correctly.
 - Job e-mails go to `$USER@nyu.edu`; it is not known whether this cluster sends them.
