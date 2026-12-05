@@ -1,24 +1,26 @@
 # Project overview
 
+See [assignment evidence and the current evaluation protocol](evaluation_protocol.md) for confirmed requirements and remaining context/count and aggregation ambiguities.
+
 ## Objective and current status
 
 Study whether learned representations of Active Matter retain physical information while avoiding complete or dimensional collapse. Compare standardized frozen linear and kNN regression with representation statistics; high rank alone does not establish physical usefulness.
 
-The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. Frozen downstream evaluation, kNN regression, standardized caches, and collapse diagnostics have not yet been implemented as a common project pipeline. No novel training objective is included in this implementation phase.
+The project owner reports completion of the original 30-epoch VICReg baseline on NYU Cloud Bursting. [Baseline provenance](baseline_provenance.md) records the supplied results and verification limits. Frozen extraction and provenance-checked caches are now implemented in `frozen_eval/`, with formal protocol gates. Linear/kNN fitting, the unified CLI and collapse diagnostics remain subsequent increments. No novel training objective is included in this implementation phase.
 
 ## Requirements and open protocol decisions
 
-The official assignment brief was not found in the repository or among searched PDF, Markdown, text, and Word files in the local Deep Learning course directory. Obtain it before finalizing the evaluation protocol.
+The owner supplied the official 8-page brief during extraction development. The [protocol evidence record](evaluation_protocol.md) identifies the document and relevant pages.
 
-| Topic | Current evidence and action |
+| Topic | Confirmed requirement / remaining action |
 |---|---|
-| Required baselines and original contribution | Not verified against the brief. VICReg is the completed project baseline; upstream alternatives do not establish required comparisons. |
-| Dataset and counts | Active Matter is selected. Reported evaluation counts are 8,750 train, 1,200 validation, and 1,300 test; these are unverified. The owner also reports 12,950 pretraining examples. Do not force counts by arbitrary subsetting. |
-| Context and aggregation | Four frames are used for pretraining. Permitted downstream context, flattening, or pooling remains unverified; do not assume global average pooling is allowed. |
-| Parameter budget | Official limit unknown. Owner-reported encoder/predictor counts are recorded in provenance. |
-| Evaluation | Project-owner constraints require a frozen backbone and linear/kNN methods only; no MLP, attentive pooling, or end-to-end finetuning. Official scoring details remain unverified. |
-| Compute | Owner requires actual training and GPU evaluation exclusively on NYU Cloud Bursting. Formal assignment compute limits remain unverified. |
-| Reporting | This project will record source, configuration, splits, seeds where known, selection, metrics, and compute. Official report format and submission requirements are missing. |
+| Comparisons and contribution | VICReg, SIGReg and no anti-collapse baseline, plus an original criterion. These objectives are outside the current infrastructure scope. |
+| Data and counts | Active Matter only; stated counts 8,750 train, 1,200 validation, 1,300 test. Mapping those counts to the four-frame checkpoint remains unresolved. |
+| Context and aggregation | Training frame changes are allowed, while evaluation is fixed; precise evaluation windows and raw-map aggregation are unspecified. Formal extraction stays gated. |
+| Parameter budget | Strictly fewer than 100 million total parameters. Historical component counts are owner-reported in provenance. |
+| Evaluation | Frozen backbone, single linear layer and kNN regression, continuous alpha/zeta, z-score targets and MSE. No classification, MLP/attentive heads or end-to-end finetuning. |
+| Compute | Cloud Bursting, course allocation, 300 GPU hours per student, checkpoint/restart and requeue. Local synthetic correctness tests remain explicitly authorized by the owner. |
+| Deliverables | 6–8-page ICML 2026 report with contributions/LLM-use statement and compute accounting; reproducible code, configs, weights, logs, evaluation script and environment files. Due date/presentation details deferred. |
 
 Fit target normalization and any fitted feature preprocessing on training data only. Select hyperparameters and checkpoints on validation only. Keep test data locked during development and require explicit opt-in for final test evaluation. Use no additional datasets or external pretrained models, and never train the backbone on physical parameter labels.
 

@@ -11,6 +11,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [HPC environment setup and portable launcher](docs/hpc_environment.md)
 - [Experiment records and log-import conventions](docs/experiment_records.md)
 - [Baseline result record](results/vicreg_baseline/README.md)
+- [Assignment evidence and frozen extraction protocol](docs/evaluation_protocol.md)
 
 ## Repository map
 
@@ -45,4 +46,4 @@ Configurations are composed by `physics_jepa/utils/hydra.py` and accept Hydra ov
 
 Preserve instructor training source and the historical baseline. Work proceeds in reviewed increments on `probes-diagnostics`; changes are manually committed by the project owner. Scientific documentation is shared in Git. Agent instructions and private planning context stay local.
 
-The official project brief is not available locally. Reported split counts, permitted evaluation context/aggregation, required comparison methods, parameter limits, and formal deliverables remain pending verification. Do not infer those requirements from upstream examples or use test performance to guide development.
+The official project brief has now been inspected: it confirms linear/kNN regression, the stated split counts, required comparisons, parameter limit and deliverables. Evaluation context/window construction and feature aggregation remain unresolved; formal extraction stays gated as documented in the evaluation protocol. Do not infer those requirements from upstream examples or use test performance to guide development.
