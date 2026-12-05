@@ -9,6 +9,8 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [Project overview, requirements, architecture, and limitations](docs/project_overview.md)
 - [VICReg baseline provenance and reported results](docs/baseline_provenance.md)
 - [HPC environment setup and portable launcher](docs/hpc_environment.md)
+- [Experiment records and log-import conventions](docs/experiment_records.md)
+- [Baseline result record](results/vicreg_baseline/README.md)
 
 ## Repository map
 

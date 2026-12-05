@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "experiment_name": "vicreg-full",
+  "model": {
+    "architecture": "ConvEncoder + ConvPredictor",
+    "objective": "jepa",
+    "regularization": "vicreg"
+  },
+  "evidence": {
+    "repository_configuration": "locally_inspected",
+    "hpc_observations": "owner_reported_not_locally_verified",
+    "log_import": null
+  },
+  "source": {
+    "training_git_revision": null,
+    "instructor_reference": "bb77f7b5b506ba793ca7e746e1d0e3c12f70c0db",
+    "repository": "furlong-af/physical-representation-learning"
+  },
+  "training_configuration": {
+    "path": "configs/train_activematter_fall26.yaml",
+    "launcher": "jobs/vicreg_full.sbatch",
+    "executed_saved_configuration_verified": false,
+    "launcher_overrides": {
+      "+train.save_every_steps": 256,
+      "train.run_name": "vicreg-full",
+      "out_path": "/scratch/af5338/dl_project/checkpoints/vicreg_full"
+    }
+  },
+  "dataset": {
+    "name": "active_matter",
+    "revision": null,
+    "root": "/scratch/af5338/dl_project/data/active_matter",
+    "split_protocol_verified": false,
+    "evaluation_counts": null,
+    "context_frames": 4,
+    "target_frames": 4,
+    "stride": 1,
+    "label_order": null,
+    "protocol_warning": "Official brief missing; counts, evaluation context, aggregation and scalar order unresolved."
+  },
+  "random_seed": null,
+  "parameter_counts": {
+    "encoder": 2056304,
+    "predictor": 801664,
+    "total": 2857968,
+    "evidence": "owner_reported"
+  },
+  "compute": {
+    "slurm_job_id": "57309",
+    "gpu_type": "NVIDIA A100",
+    "gpu_count": 1,
+    "successful_allocation_runtime_seconds": 34522,
+    "evidence": "owner_reported",
+    "total_project_compute_seconds": null
+  },
+  "wandb": {
+    "run_id": "3e93aaia",
+    "mode": "offline",
+    "directory": "wandb/offline-run-20261204_172426-3e93aaia/"
+  },
+  "completion": {
+    "reported_epochs": 30,
+    "reported_status": "completed",
+    "independently_verified": false
+  },
+  "checkpoints": {
+    "directory": "/scratch/af5338/dl_project/checkpoints/vicreg_full/active_matter-4frames-cnn-jepa-vicreg-full_2026-12-04_17-24-27",
+    "encoder": "/scratch/af5338/dl_project/checkpoints/vicreg_full/active_matter-4frames-cnn-jepa-vicreg-full_2026-12-04_17-24-27/ConvEncoder_29.pth",
+    "predictor": "/scratch/af5338/dl_project/checkpoints/vicreg_full/active_matter-4frames-cnn-jepa-vicreg-full_2026-12-04_17-24-27/ConvPredictor_29.pth",
+    "epoch_index": 29,
+    "sha256": null,
+    "reported_available_epoch_indices": [
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23,
+      25,
+      27,
+      29
+    ],
+    "verified": false
+  },
+  "logs": {
+    "stdout": "/scratch/af5338/dl_project/logs/vicreg_full_57309.out",
+    "stderr": "/scratch/af5338/dl_project/logs/vicreg_full_57309.err",
+    "locally_available": false
+  },
+  "validation_results": {
+    "verified_records": [],
+    "reported_first_epoch_loss": 6.5999885,
+    "reported_final_epoch_loss": 3.3277469,
+    "evidence": "owner_reported_log_values"
+  },
+  "downstream_results": null,
+  "warnings": [
+    "No original HPC artifacts were inspected locally.",
+    "Unknown metadata is null, not inferred.",
+    "Reported dashboard values are approximate and not a reconstructed curve.",
+    "Weights-only checkpoints; step names repeat across epochs.",
+    "Historical accumulation, warmup, noise and seed limitations apply.",
+    "Residual covariance loss does not establish dimensional collapse."
+  ]
+}

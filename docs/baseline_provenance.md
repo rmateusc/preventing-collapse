@@ -114,6 +114,6 @@ These are references only; none was verified or copied locally. Checkpoints save
 
 ## Pending verification and evaluation
 
-On an explicitly authorized future HPC visit, verify artifact existence, executed Git revision, saved configuration, package versions, checkpoint identities/hashes, completion markers, full validation history, and parameter counts. Preserve duplicate/restarted log segments when importing results. The log-import utility and machine-readable experiment manifest belong to a later increment.
+On an explicitly authorized future HPC visit, verify artifact existence, executed Git revision, saved configuration, package versions, checkpoint identities/hashes, completion markers, full validation history, and parameter counts. Preserve duplicate/restarted log segments when importing results. The [log-import utility and conventions](experiment_records.md) and [baseline manifest](../results/vicreg_baseline/manifest.json) are now available. No original log observations have yet been imported; the tracked metrics CSV remains header-only.
 
 Obtain the official assignment brief and resolve split counts, temporal context, aggregation, scalar order, and permitted metrics before full evaluation. Then extract frozen deterministic features, fit training-only normalization, select linear/kNN settings using validation, and measure representation statistics with sample-rank limits. No test results, probe scores, eigenspectra, or experimental conclusions are available yet.
