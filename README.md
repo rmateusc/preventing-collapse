@@ -14,6 +14,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 - [Assignment evidence and frozen extraction protocol](docs/evaluation_protocol.md)
 - [Frozen linear and kNN probes](docs/frozen_probes.md)
 - [Unified evaluation CLI and HPC launcher](docs/evaluation_harness.md)
+- [Representation statistics and spectral diagnostics](docs/representation_diagnostics.md)
 
 ## Repository map
 
@@ -21,7 +22,7 @@ The full 30-epoch VICReg run is reported complete on NYU Cloud Bursting. Its log
 |---|---|
 | `configs/` | Dataset/model/probe defaults and training configurations |
 | `physics_jepa/` | Original data loading, architecture, training, losses, evaluation, and baseline implementations |
-| `frozen_eval/` | Frozen extraction, caches, train-only normalization, linear/kNN probes and evaluation CLI |
+| `frozen_eval/` | Frozen extraction, caches, normalization, probes, evaluation CLI and representation statistics |
 | `scripts/` | Original dataset-specific launchers and environment template |
 | `jobs/` | Historical NYU SLURM scripts, including the full VICReg run |
 | `docs/` | Shared scientific and technical documentation |
