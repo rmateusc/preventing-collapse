@@ -30,6 +30,56 @@ def _save(fig, path):
     plt.close(fig)
 
 
+def _histogram_edges(values, bins=30):
+    """Build finite, strictly increasing float64 edges without changing values.
+
+    Near-constant ranges may contain fewer representable edges than requested.
+    Constants use NumPy's usual +/-0.5 display range, or adjacent finite floats
+    when that padding rounds away. Empty distributions have no bin edges.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    if values.ndim != 1 or not np.isfinite(values).all():
+        raise ValueError('Histogram values must be a finite 1D distribution')
+    if not isinstance(bins, int) or isinstance(bins, bool) or bins < 1:
+        raise ValueError('Histogram bin count must be a positive integer')
+    if not values.size:
+        return None
+    lower, upper = float(values.min()), float(values.max())
+    if lower == upper:
+        value = lower
+        lower, upper = value - .5, value + .5
+        with np.errstate(over='ignore'):
+            if lower == value:
+                lower = float(np.nextafter(value, -np.inf))
+            if upper == value:
+                upper = float(np.nextafter(value, np.inf))
+        # At float64 endpoints only the inward neighbor is finite.
+        if not np.isfinite(lower):
+            lower = value
+        if not np.isfinite(upper):
+            upper = value
+    if np.isfinite(upper - lower):
+        edges = np.linspace(lower, upper, bins + 1)
+    else:
+        # Opposite-sign extremes can overflow the span despite finite endpoints.
+        fractions = np.linspace(0., 1., max(2, bins) + 1)
+        edges = (1. - fractions) * lower + fractions * upper
+    # Rounding can duplicate linspace edges over a one/few-ULP range. Preserve
+    # endpoints and merge duplicates rather than perturbing the observations.
+    edges = np.unique(np.concatenate(([lower], np.clip(edges, lower, upper), [upper])))
+    if len(edges) < 2 or not np.isfinite(edges).all() or not np.all(edges[1:] > edges[:-1]):
+        raise ValueError('Cannot construct representable histogram edges')
+    return edges
+
+
+def _histogram(ax, values, *, bins=30, empty_label='No values'):
+    edges = _histogram_edges(values, bins)
+    if edges is None:
+        ax.text(.5, .5, empty_label, ha='center', transform=ax.transAxes)
+        return None
+    return ax.hist(values, bins=edges)
+
+
 def _indices(n, limit, seed):
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
         raise ValueError('Plot/PCA limits must be positive integers')
@@ -112,7 +162,7 @@ def plot_diagnostics(result, plot_data, output_dir):
         ax.set(xlabel='Covariance components retained', ylabel='Cumulative variance fraction', ylim=(0, 1.02), title=title + '\n' + subtitle)
         save(fig, 'cumulative_variance.png')
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.hist(result['basic']['per_dimension_std'], bins=30)
+    _histogram(ax, result['basic']['per_dimension_std'])
     ax.axvline(result['configuration']['near_constant_std'], linestyle=':', color='red', label='Near-constant threshold')
     ax.set(xlabel='Feature standard deviation (latent units, ddof=1)', ylabel='Feature count', title=title)
     ax.legend()
@@ -139,15 +189,12 @@ def plot_diagnostics(result, plot_data, output_dir):
     if pairwise is not None:
         fig, axes = plt.subplots(1, 2, figsize=(10, 4))
         for ax, key, label in zip(axes, ('cosine_values', 'euclidean_values'), ('Cosine similarity', 'Euclidean distance (latent units)')):
-            if pairwise[key]:
-                ax.hist(pairwise[key], bins=30)
-            else:
-                ax.text(.5, .5, 'No defined pairs', ha='center', transform=ax.transAxes)
+            _histogram(ax, pairwise[key], empty_label='No defined pairs')
             ax.set(xlabel=label, ylabel='Pair count')
         fig.suptitle(title + f"\nPairs={pairwise['pair_count']}; undefined cosine={pairwise['undefined_cosine_pairs']}")
         save(fig, 'pairwise_distributions.png')
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.hist(plot_data['norms'], bins=30)
+    _histogram(ax, plot_data['norms'])
     ax.set(xlabel='Uncentered embedding L2 norm (latent units)', ylabel='Observation count',
            title=title + f"\nNorm histogram uses {len(plot_data['norms'])} deterministic observations")
     save(fig, 'norm_distribution.png')
@@ -260,7 +307,7 @@ def plot_validation_predictions(valid, predictions, normalizer, sample_ids, outp
         fig, axes = plt.subplots(1, 2, figsize=(10, 4))
         for column, (ax, name) in enumerate(zip(axes, ('alpha', 'zeta'))):
             if errors:
-                ax.hist(predictions[:, column] - targets[:, column], bins=30)
+                _histogram(ax, predictions[:, column] - targets[:, column])
                 ax.set(xlabel=f'{name} prediction - target (training z-score)', ylabel='Validation sample count')
             else:
                 ax.scatter(targets[:, column], predictions[:, column], s=10)
