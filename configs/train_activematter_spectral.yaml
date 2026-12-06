@@ -1,0 +1,22 @@
+# Inherit Rafael's reference architecture, optimizer, tracking and performance defaults.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  loss: multilevel_spectral
+
+seed: 42
+
+train:
+  run_name: multilevel-spectral
+  # Keep the shared epoch recovery implementation; no mid-epoch replay for this experiment.
+  resume_save_every_steps: null
+  spectral:
+    variance_coeff: 1.0
+    spectral_coeff: 1.0
+    channel_weight: 1.0
+    sample_weight: 0.1
+    variance_target: 1.0
+    epsilon_relative: 1.0e-6
+    diagnostic_interval: 100
