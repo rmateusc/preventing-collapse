@@ -360,9 +360,12 @@ class Trainer:
             raise ValueError(f"Invalid model objective: {self.cfg.model.objective}")
         
         if 'loss' in self.cfg.model and self.cfg.model.loss == 'gaussian_matching':
-            from .model import vicreg_loss_bcs
+            from .model import vicreg_loss_bcs, BCS
             from functools import partial
-            loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices)
+            # [local] one BCS for the whole run, so its projection directions change every step (see BCS);
+            # kept on the trainer so preventing_collapse/resume.py can save and restore its step
+            self.bcs = BCS(num_slices=self.train_cfg.num_slices, seed=self.cfg.get("seed", None) or 0)
+            loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices, bcs=self.bcs)
 
         if self.world_size > 1:
             for component in model_components:

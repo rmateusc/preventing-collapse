@@ -20,6 +20,9 @@ train:
   target_global_batch_size: 256
   report_every: 100
   save_every: 2
+  # [local] also upload the weight files written every `save_every` epochs to wandb, as versions of
+  # the model artifact `<run name>-weights` (aliases epoch<N>, latest). See preventing_collapse/resume.py.
+  wandb_log_weights: true
   # [local] also write the resumable <run dir>/last.pt every this many steps (it is always written at
   # the end of each epoch). ~100 steps is 5-6 min on the DGX Spark. null = end of epoch only.
   # Read by preventing_collapse/resume.py; does not affect the upstream weight files above.

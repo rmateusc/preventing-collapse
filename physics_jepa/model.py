@@ -152,9 +152,14 @@ def vicreg_loss(
 
 # randall's method: match distribution of embeddings to isotropic Gaussian
 class BCS(torch.nn.Module):
-    def __init__(self, num_slices=1024):
+    # [local] `step` picks the random projection directions. It must persist across calls so the
+    # directions change every training step (as in LeJEPA); upstream built a new BCS per call, so step
+    # was always 0 and the same directions were reused forever. All DDP ranks advance it in lockstep.
+    # `seed` (the run's seed, or 0) offsets it so different seeds also draw different directions.
+    def __init__(self, num_slices=1024, seed=0):
         super().__init__()
         self.num_slices = num_slices
+        self.seed = int(seed)
         self.step = 0
 
     @staticmethod
@@ -185,16 +190,20 @@ class BCS(torch.nn.Module):
         with torch.no_grad():
             dev = views.device
             g = torch.Generator(device=dev)
-            g.manual_seed(self.step)
+            g.manual_seed((self.seed << 32) + self.step)
             proj_shape = (views.size(2), self.num_slices)
             A = torch.randn(proj_shape, device=dev, generator=g)
             A /= A.norm(p=2, dim=0)
         views_A = views @ A
-        self.step += 1
+        # [local] advance only on training calls: validation (under no_grad) reuses the current directions
+        if torch.is_grad_enabled():
+            self.step += 1
         return sum(self.epps_pulley(v).mean() for v in views_A) / len(views)
 
-def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024):
-    bcs = BCS(num_slices=num_slices)
+def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, bcs=None):
+    # [local] pass a persistent `bcs` (Trainer does); the fallback reproduces upstream's fixed directions
+    if bcs is None:
+        bcs = BCS(num_slices=num_slices)
 
     # Flatten to (N, C) where N = B*T*H*W
     x = rearrange(x, 'b c t h w -> b (t h w c)')
