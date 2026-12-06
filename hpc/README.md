@@ -6,9 +6,10 @@ Torch for coursework. The `hpc/` scripts build the Python environment once into 
 on scratch, and every job mounts it read-only. Everything per-user comes from `$USER`, so each
 student runs the same commands with their own files, jobs and limits.
 
-> **Status (2026-12-05): written, not yet run on the cluster.** The scripts' decisions are tested
-> with stubs (`tests/test_hpc_scripts.py`), and `hpc/smoke_test.py` was run on the workstation.
-> Follow "First time" below, and paste the output back if a step fails.
+> **Status (2026-12-06): steps 1-5 run on the cluster** (user gb3050): Open OnDemand, clone,
+> `check_cluster.sh`, environment build (`pc-setup`, 1 min) and logins all work as written, with the
+> notes marked *2026-12-06* below. GPU smoke test, data download and the dry run (step 6) not yet
+> confirmed. Until the branches are merged, use branch `sigreg-fixes` (these scripts + the SIGReg fix).
 
 ## The cluster's rules (from the course page)
 
@@ -70,10 +71,23 @@ cluster. `scripts/launch_train.sh` and the thermal guard are for the workstation
 
 1. Connect the NYU VPN if you are off campus. Open <https://ood.burst.hpc.nyu.edu/> and log in with
    your NetID. If the page misbehaves, try a private / incognito window.
-2. Start a Jupyter session (Interactive Apps). Use account `ds_ga_1008_002-2026fa` and partition
-   **`interactive`** (or the CPU partition `n2c48m24`), **not a GPU partition**: this session only
-   submits and watches jobs. A GPU session would spend GPU hours and be shut down after 20 idle minutes.
-   Give it a few hours.
+   *2026-12-06:* the address in the project brief, `ood-burst-001.hpc.nyu.edu`, does not answer (even
+   on the VPN); `ood.burst.hpc.nyu.edu` does. You reach it by web browser only, not by SSH.
+2. Start a Jupyter session (Interactive Apps → Jupyter Notebook), **not a GPU partition**: this
+   session only submits and watches jobs. A GPU session would spend GPU hours and be shut down after
+   20 idle minutes. The training itself runs as separate GPU batch jobs (step 6 / 7). Form values:
+
+   | field | value |
+   | --- | --- |
+   | Use JupyterLab | ticked (nicer terminal) |
+   | Number of GPUs | `0` |
+   | Slurm Account | `ds_ga_1008_002-2026fa` |
+   | Slurm Partition | `interactive` (or the CPU partition `n2c48m24`) |
+   | Optional slurm options | empty |
+   | Root directory | `home` |
+   | Number of hours | a few, e.g. `4` |
+
+   It shows *Queued* for a few minutes while a cloud node starts, then *Running* → **Connect to Jupyter**.
 3. Connect to it and open a terminal (JupyterLab: File → New → Terminal).
 
 The terminal lives as long as the Jupyter session, including when the browser tab is closed.
@@ -82,12 +96,26 @@ open a new terminal. tmux is not needed here.
 
 ### 2. Get the code
 
+GitHub does not accept passwords for git. Give the cluster its own SSH key (once; this cluster has
+its own home folder, so a key made on Torch or your laptop does not count):
+
 ```bash
-cd ~
-git clone https://github.com/rmateusc/preventing-collapse.git     # first time only (or the git@ URL with an SSH key)
-cd ~/preventing-collapse
-git fetch && git checkout hpc-torch-apptainer && git pull
+ssh-keygen -t ed25519 -C "burst-cluster"    # press Enter at every prompt
+cat ~/.ssh/id_ed25519.pub                   # copy the whole line
 ```
+
+Add it at <https://github.com/settings/keys> → New SSH key, type **Authentication Key**. Check with
+`ssh -T git@github.com` (should say `Hi <your GitHub name>!`). Then:
+
+```bash
+cd ~                                        # code lives in the home folder, data on scratch
+git clone git@github.com:rmateusc/preventing-collapse.git     # first time only
+cd ~/preventing-collapse
+git fetch && git checkout sigreg-fixes && git pull           # hpc-torch-apptainer once merged to main
+```
+
+`ls ~` also shows an `ondemand/` folder: Open OnDemand's own session files, leave it alone.
+`/scratch/$USER` starts empty; step 4 creates `/scratch/$USER/preventing-collapse/`.
 
 ### 3. Look at the cluster (read-only, seconds)
 
@@ -111,7 +139,7 @@ This submits three jobs and prints their ids and log files:
 
 | job | partition | takes | after |
 | --- | --- | --- | --- |
-| `pc-setup`: the environment | CPU | 30-90 min | |
+| `pc-setup`: the environment | CPU | 30-90 min (*2026-12-06:* 1 min, plus a few minutes for the node to start) | |
 | `pc-smoke`: GPU smoke test | GPU | a few minutes | `pc-setup` succeeded |
 | `pc-download`: `active_matter`, ~52 GB | CPU | 1-3 h (network-bound) | `pc-setup` succeeded |
 
@@ -146,8 +174,21 @@ The OnDemand terminal is already a job on a compute node, so run the logins in t
 there, once `pc-setup` has finished:
 
 ```bash
-hpc/container.sh wandb login       # writes ~/.netrc; jobs read it from there
+hpc/container.sh wandb login --host https://api.wandb.ai   # writes ~/.netrc; jobs read it from there
 hpc/container.sh hf auth login     # optional; token goes to $HF_HOME on scratch
+```
+
+*2026-12-06:* a plain `wandb login` (wandb 0.31) logs in to `api.forge.coreweave.com`; pass
+`--host https://api.wandb.ai` (or `wandb login --relogin --host https://api.wandb.ai` afterwards) so
+it is the same server as everyone else's runs. The key is the one from <https://wandb.ai/authorize>
+(the same on every machine); the terminal shows nothing while you paste. Run links that start with
+`forge.coreweave.com/wandb/...` are fine: that is wandb's web address now.
+
+Check that you are in the team (accept the e-mailed invitation first):
+
+```bash
+hpc/container.sh python -c "import wandb; v=wandb.Api().viewer; print(v.username, v.teams)"
+# must list 'preventing-collapse'; otherwise training stops at its start-up checks
 ```
 
 (`hpc/shell.sh` opens a container shell on a new node instead: `--cpu` for the CPU partition, `--gpu`
@@ -263,7 +304,9 @@ Any one-off command in the container, as a batch job:
 
 - Runtime `singularity-ce 4.5.0` (no `apptainer` command); the build image
   `cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif` and the overlay template exist.
-- `/scratch/$USER` exists; `/home` and `/scratch` are the same NFS file system (65 TB, 95 % full).
+- `/scratch/$USER` exists; `/home` and `/scratch` are the same NFS file system (65 TB, 95 % full;
+  *2026-12-06:* 99 % full, 1.1 TB free for all users: a "No space left on device" error is this).
+- *2026-12-06:* account `ds_ga_1008_002-2026fa` has `gres/gpu=18000` minutes (300 GPU hours) per student.
 - PyPI, GitHub, astral.sh, Hugging Face and wandb are reachable from a CPU node. `tmux` is not installed.
 - Partition sizes and limits: see the table at the top.
 
