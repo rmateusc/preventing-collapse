@@ -4,9 +4,9 @@
 #   hpc/submit_setup.sh [--download] [--no-smoke] [--rebuild]
 #
 # Submits, as separate jobs:
-#   1. hpc/setup_env.sbatch on a CPU node (30-90 min): the Python environment in an Apptainer overlay
+#   1. hpc/setup_env.sbatch on a CPU node (~2 min on Cloud Bursting): the Python environment in an overlay
 #   2. once 1 has succeeded: hpc/smoke_test.py on one GPU (a few minutes; --no-smoke leaves it out)
-#   3. with --download, once 1 has succeeded: the active_matter dataset (~52 GB) on a CPU node
+#   3. with --download, once 1 has succeeded: the active_matter dataset (49 GB, ~10 min) on a CPU node
 # and prints the job ids and log files. After a failure, run it again: finished build steps are skipped.
 # --rebuild starts the environment from an empty overlay.
 set -euo pipefail

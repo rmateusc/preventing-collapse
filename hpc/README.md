@@ -6,10 +6,10 @@ Torch for coursework. The `hpc/` scripts build the Python environment once into 
 on scratch, and every job mounts it read-only. Everything per-user comes from `$USER`, so each
 student runs the same commands with their own files, jobs and limits.
 
-> **Status (2026-12-06): steps 1-5 run on the cluster** (user gb3050): Open OnDemand, clone,
-> `check_cluster.sh`, environment build (`pc-setup`, 1 min) and logins all work as written, with the
-> notes marked *2026-12-06* below. GPU smoke test, data download and the dry run (step 6) not yet
-> confirmed. Until the branches are merged, use branch `sigreg-fixes` (these scripts + the SIGReg fix).
+> **Status (2026-12-06):** steps 1-5 below have run on the cluster: environment build, GPU smoke
+> test and data download on 2026-12-05 (see "Checked on the cluster"), logins on 2026-12-06. The dry
+> run (step 6) and a full training run are still to come. New to the project? Accounts, GitHub key and
+> wandb team come first: the main README's [Setup](../README.md#setup) goes step by step.
 
 ## The cluster's rules (from the course page)
 
@@ -38,13 +38,15 @@ Consequences for these scripts:
 | `submit_setup.sh` | your terminal | submits the environment build, a GPU smoke test, optionally the data download |
 | `sbatch.sh` | your terminal | `sbatch` plus account, log folder, e-mail; `--cpu` / `--gpu` pick the partition |
 | `setup_env.sbatch` (+ `_build_env.sh`) | CPU job | builds the overlay: uv, Python 3.11, `uv sync --frozen` |
-| `run.sbatch` | any job | runs any command in the container; continuation logic for chained jobs |
+| `run.sbatch` | any job | runs any command in the container; continuation logic for chained jobs; notifications |
 | `container.sh` | compute node | the single `apptainer exec` call (read-only overlay, `--nv` only if the job has a GPU) |
 | `smoke_test.py` | any job | imports, paths, git, dataset, CUDA, depthwise Conv3d, optional `torch.compile` |
 | `download_data.sh` | CPU job | downloads `active_matter` from Hugging Face to scratch |
 | `train.sh` | GPU job | continues this run's newest checkpoint, starts it if there is none, exits if it is finished |
 | `submit_train.sh` | your terminal | submits a training job, plus optional continuation jobs |
 | `shell.sh` | your terminal | interactive shell in the container on a new node (CPU, or `--gpu`) |
+| `status.sh` | your terminal | everything at once: queue, how recent jobs ended, progress, GPU use now, checkpoints, GPU hours |
+| `notify.sh` | your terminal | sends a test push notification (`PC_NOTIFY_URL`) |
 | `tmux.sh` | SSH login node only | keeps a shell alive across dropped SSH connections (not needed in OnDemand) |
 
 Layout (`hpc/config.sh`; change `PC_SCRATCH` to move it):
@@ -71,23 +73,10 @@ cluster. `scripts/launch_train.sh` and the thermal guard are for the workstation
 
 1. Connect the NYU VPN if you are off campus. Open <https://ood.burst.hpc.nyu.edu/> and log in with
    your NetID. If the page misbehaves, try a private / incognito window.
-   *2026-12-06:* the address in the project brief, `ood-burst-001.hpc.nyu.edu`, does not answer (even
-   on the VPN); `ood.burst.hpc.nyu.edu` does. You reach it by web browser only, not by SSH.
-2. Start a Jupyter session (Interactive Apps → Jupyter Notebook), **not a GPU partition**: this
-   session only submits and watches jobs. A GPU session would spend GPU hours and be shut down after
-   20 idle minutes. The training itself runs as separate GPU batch jobs (step 6 / 7). Form values:
-
-   | field | value |
-   | --- | --- |
-   | Use JupyterLab | ticked (nicer terminal) |
-   | Number of GPUs | `0` |
-   | Slurm Account | `ds_ga_1008_002-2026fa` |
-   | Slurm Partition | `interactive` (or the CPU partition `n2c48m24`) |
-   | Optional slurm options | empty |
-   | Root directory | `home` |
-   | Number of hours | a few, e.g. `4` |
-
-   It shows *Queued* for a few minutes while a cloud node starts, then *Running* → **Connect to Jupyter**.
+2. Start a Jupyter session (Interactive Apps). Use account `ds_ga_1008_002-2026fa` and partition
+   **`interactive`** (or the CPU partition `n2c48m24`), **not a GPU partition**: this session only
+   submits and watches jobs. A GPU session would spend GPU hours and be shut down after 20 idle minutes.
+   Give it a few hours.
 3. Connect to it and open a terminal (JupyterLab: File → New → Terminal).
 
 The terminal lives as long as the Jupyter session, including when the browser tab is closed.
@@ -96,26 +85,15 @@ open a new terminal. tmux is not needed here.
 
 ### 2. Get the code
 
-GitHub does not accept passwords for git. Give the cluster its own SSH key (once; this cluster has
-its own home folder, so a key made on Torch or your laptop does not count):
+The repository is private, and GitHub does not accept passwords for git: give the cluster its own SSH
+key first (main README, "Setup", step A2).
 
 ```bash
-ssh-keygen -t ed25519 -C "burst-cluster"    # press Enter at every prompt
-cat ~/.ssh/id_ed25519.pub                   # copy the whole line
-```
-
-Add it at <https://github.com/settings/keys> → New SSH key, type **Authentication Key**. Check with
-`ssh -T git@github.com` (should say `Hi <your GitHub name>!`). Then:
-
-```bash
-cd ~                                        # code lives in the home folder, data on scratch
+cd ~
 git clone git@github.com:rmateusc/preventing-collapse.git     # first time only
 cd ~/preventing-collapse
-git fetch && git checkout sigreg-fixes && git pull           # hpc-torch-apptainer once merged to main
+git checkout main && git pull
 ```
-
-`ls ~` also shows an `ondemand/` folder: Open OnDemand's own session files, leave it alone.
-`/scratch/$USER` starts empty; step 4 creates `/scratch/$USER/preventing-collapse/`.
 
 ### 3. Look at the cluster (read-only, seconds)
 
@@ -139,9 +117,9 @@ This submits three jobs and prints their ids and log files:
 
 | job | partition | takes | after |
 | --- | --- | --- | --- |
-| `pc-setup`: the environment | CPU | 30-90 min (*2026-12-06:* 1 min, plus a few minutes for the node to start) | |
-| `pc-smoke`: GPU smoke test | GPU | a few minutes | `pc-setup` succeeded |
-| `pc-download`: `active_matter`, ~52 GB | CPU | 1-3 h (network-bound) | `pc-setup` succeeded |
+| `pc-setup`: the environment | CPU | ~2 min (measured 2026-12-05) | |
+| `pc-smoke`: GPU smoke test | GPU | a few minutes, plus node start | `pc-setup` succeeded |
+| `pc-download`: `active_matter`, 49 GB | CPU | ~10 min (measured) | `pc-setup` succeeded |
 
 Leave out `--download` if the course provides the data somewhere on the cluster. In that case set
 `THE_WELL_DATA_DIR` to the folder that contains `active_matter/` (in `~/.bashrc`), and add it to
@@ -150,9 +128,11 @@ Leave out `--download` if the course provides the data somewhere on the cluster.
 Watch:
 
 ```bash
-squeue --me                    # PD = waiting, CF = cloud node starting (a few minutes), R = running
+hpc/status.sh                  # queue, how each job ended, last log lines of failures
 tail -f /scratch/$USER/preventing-collapse/logs/pc-setup-<id>.out     # Ctrl-C stops watching, not the job
 ```
+
+The jobs do not depend on your OnDemand session: if it ends, open a new one and run `hpc/status.sh`.
 
 What success looks like:
 - `pc-setup-<id>.out` ends with `[build] python 3.11.x, torch 2.15.0+cu132 (CUDA runtime 13.2)`,
@@ -178,19 +158,6 @@ hpc/container.sh wandb login --host https://api.wandb.ai   # writes ~/.netrc; jo
 hpc/container.sh hf auth login     # optional; token goes to $HF_HOME on scratch
 ```
 
-*2026-12-06:* a plain `wandb login` (wandb 0.31) logs in to `api.forge.coreweave.com`; pass
-`--host https://api.wandb.ai` (or `wandb login --relogin --host https://api.wandb.ai` afterwards) so
-it is the same server as everyone else's runs. The key is the one from <https://wandb.ai/authorize>
-(the same on every machine); the terminal shows nothing while you paste. Run links that start with
-`forge.coreweave.com/wandb/...` are fine: that is wandb's web address now.
-
-Check that you are in the team (accept the e-mailed invitation first):
-
-```bash
-hpc/container.sh python -c "import wandb; v=wandb.Api().viewer; print(v.username, v.teams)"
-# must list 'preventing-collapse'; otherwise training stops at its start-up checks
-```
-
 (`hpc/shell.sh` opens a container shell on a new node instead: `--cpu` for the CPU partition, `--gpu`
 for an A100. Without either it uses the `interactive` partition, whose nodes have 1.5 GB of RAM.)
 
@@ -202,15 +169,19 @@ on the folders in `/scratch/$USER/preventing-collapse/wandb/`.
 The whole chain on real data: container, start-up checks, 200 training steps, one validation pass,
 checkpoints, wandb.
 
+Pasting long lines into the OnDemand terminal can break them (a line split in the middle of an
+override submits a job without it). These lines are short on purpose:
+
 ```bash
-hpc/submit_train.sh --time 0:40:00 --name pc-dryrun --fresh \
-    train.num_epochs=1 +train.steps=200 train.report_every=20 train.run_name=hpc-dryrun 'wandb.tags=[smoke]'
+a="train.num_epochs=1 +train.steps=200"
+b="train.report_every=20 train.run_name=hpc-dryrun"
+hpc/submit_train.sh --time 0:40:00 --name pc-dryrun --fresh $a $b
 ```
 
-While it runs, and after:
+Once it runs, the log's `[run] command:` line must show all five settings. While it runs, and after:
 
 ```bash
-srun --jobid=<id> --overlap nvidia-smi                                   # GPU utilization right now
+hpc/status.sh                                                            # progress bar, GPU utilization now
 tail -n 40 /scratch/$USER/preventing-collapse/logs/pc-dryrun-<id>.out    # last line: [run] ... exit status 0
 sacct -j <id> --format=JobID,State,Elapsed,MaxRSS,ReqMem                 # host RAM actually used
 ```
@@ -273,9 +244,42 @@ Arguments are the same as for `scripts/launch_probe.sh` (main README, "Probing")
 Scratch is not backed up. Download small result files (`probe_results.json`, `config.yaml`) with
 OnDemand's Files app, or commit them into the clone. Keep checkpoints on scratch.
 
+## Knowing what your jobs do
+
+Job e-mails did not arrive on Cloud Bursting (2026-12-05). Two replacements:
+
+**`hpc/status.sh`** (read-only, a few seconds plus ~10 s per running GPU job) shows, in one go:
+jobs waiting or running; every job of the last 2 days (`--days N`) and how it ended (`ok`, time
+limit, node lost, failed, ...); for running jobs the progress bar and the GPU utilization right now
+(5 samples); the last log lines of jobs that did not end well; the newest `last.pt` and how old it is
+(rewritten every 100 steps: older than ~15 min while a job runs means it is stuck); your GPU and CPU
+hours used of the limit.
+
+**Push notifications.** Jobs run through `hpc/run.sbatch` (training, smoke test, download, probes)
+post a message when they start and when they end (finished, failed, or stopped by Slurm), with the
+log's last lines, to `PC_NOTIFY_URL`. Nodes reach the internet over HTTPS, so this works where e-mail
+does not. Set it up once, in the OnDemand terminal:
+
+1. Pick a service:
+   - **ntfy** (phone, no account): install the ntfy app, subscribe to a topic with a long random name
+     (e.g. from `openssl rand -hex 12`), URL `https://ntfy.sh/<that name>`. Anyone who knows the
+     name can read the messages, so keep it unguessable.
+   - **Slack** (a channel for the team): an incoming webhook, URL `https://hooks.slack.com/services/...`.
+   - **Discord**: a channel webhook, URL `https://discord.com/api/webhooks/...`.
+2. `echo 'export PC_NOTIFY_URL=<the URL>' >> ~/.bashrc`, then `source ~/.bashrc`. Not in
+   `hpc/config.sh`: the URL is a secret and the file is in git.
+3. `hpc/notify.sh` sends a test message. Jobs submitted from then on notify.
+
+A message cannot come from a node that vanished (instance shut down): its job then just never
+reports an end. With `--chain`, the continuation job's start message says `continues job <id>, which
+ended NODE_FAIL`; otherwise `hpc/status.sh` shows it.
+
+For training runs, wandb shows the run's state and GPU charts from any browser or the wandb app.
+
 ## Everyday commands
 
 ```bash
+hpc/status.sh                                        # what everything is doing; start here
 squeue --me                                          # --start for estimated start times
 squeue --me -o "%.10i %.20j %.2t %.10M %.12l %.25R"  # with the reason a job waits
 tail -f /scratch/$USER/preventing-collapse/logs/<name>-<id>.out
@@ -304,22 +308,24 @@ Any one-off command in the container, as a batch job:
 
 - Runtime `singularity-ce 4.5.0` (no `apptainer` command); the build image
   `cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif` and the overlay template exist.
-- `/scratch/$USER` exists; `/home` and `/scratch` are the same NFS file system (65 TB, 95 % full;
-  *2026-12-06:* 99 % full, 1.1 TB free for all users: a "No space left on device" error is this).
-- *2026-12-06:* account `ds_ga_1008_002-2026fa` has `gres/gpu=18000` minutes (300 GPU hours) per student.
+- `/scratch/$USER` exists; `/home` and `/scratch` are the same NFS file system (65 TB, 95 % full).
 - PyPI, GitHub, astral.sh, Hugging Face and wandb are reachable from a CPU node. `tmux` is not installed.
 - Partition sizes and limits: see the table at the top.
 
+First setup (`hpc/submit_setup.sh --download`, 2026-12-05):
+- The overlay opens writable **without `--fakeroot`**. The install took under a minute, the whole
+  setup job about 2 minutes.
+- Smoke test passed on an `NVIDIA A100-SXM4-40GB` (capability 8.0): the driver runs torch's CUDA 13.2
+  runtime; depthwise Conv3d fwd+bwd 4.0 ms (16 ms on the workstation's capped GB10); `torch.compile` works.
+- Download: 45 / 16 / 21 files, 49 GB, in 9 minutes.
+- Job e-mails did not arrive (see "Knowing what your jobs do").
+
 ## Open points, to settle on the first real test
 
-- **`--fakeroot` or not** with singularity-ce: tried automatically; the build log says which worked.
-- **Driver**: torch 2.15's PyPI wheel brings its own CUDA 13.2 runtime, so the driver on the A100
-  nodes must support CUDA 13. If the smoke test reports CUDA as not available, that is the first suspect.
 - **Data-loader throughput vs. the 20-minute idle-GPU rule** (step 6): the most likely real problem,
   all the more because the data is read over NFS.
 - `sacct` must work inside jobs for `--chain`. If it does not, a continuation runs anyway, and
   `hpc/train.sh` still resumes or exits correctly.
-- Job e-mails go to `$USER@nyu.edu`; it is not known whether this cluster sends them.
 
 ## Torch (not for coursework)
 
