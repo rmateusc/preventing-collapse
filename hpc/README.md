@@ -37,13 +37,15 @@ Consequences for these scripts:
 | `submit_setup.sh` | your terminal | submits the environment build, a GPU smoke test, optionally the data download |
 | `sbatch.sh` | your terminal | `sbatch` plus account, log folder, e-mail; `--cpu` / `--gpu` pick the partition |
 | `setup_env.sbatch` (+ `_build_env.sh`) | CPU job | builds the overlay: uv, Python 3.11, `uv sync --frozen` |
-| `run.sbatch` | any job | runs any command in the container; continuation logic for chained jobs |
+| `run.sbatch` | any job | runs any command in the container; continuation logic for chained jobs; notifications |
 | `container.sh` | compute node | the single `apptainer exec` call (read-only overlay, `--nv` only if the job has a GPU) |
 | `smoke_test.py` | any job | imports, paths, git, dataset, CUDA, depthwise Conv3d, optional `torch.compile` |
 | `download_data.sh` | CPU job | downloads `active_matter` from Hugging Face to scratch |
 | `train.sh` | GPU job | continues this run's newest checkpoint, starts it if there is none, exits if it is finished |
 | `submit_train.sh` | your terminal | submits a training job, plus optional continuation jobs |
 | `shell.sh` | your terminal | interactive shell in the container on a new node (CPU, or `--gpu`) |
+| `status.sh` | your terminal | everything at once: queue, how recent jobs ended, progress, GPU use now, checkpoints, GPU hours |
+| `notify.sh` | your terminal | sends a test push notification (`PC_NOTIFY_URL`) |
 | `tmux.sh` | SSH login node only | keeps a shell alive across dropped SSH connections (not needed in OnDemand) |
 
 Layout (`hpc/config.sh`; change `PC_SCRATCH` to move it):
@@ -111,9 +113,9 @@ This submits three jobs and prints their ids and log files:
 
 | job | partition | takes | after |
 | --- | --- | --- | --- |
-| `pc-setup`: the environment | CPU | 30-90 min | |
-| `pc-smoke`: GPU smoke test | GPU | a few minutes | `pc-setup` succeeded |
-| `pc-download`: `active_matter`, ~52 GB | CPU | 1-3 h (network-bound) | `pc-setup` succeeded |
+| `pc-setup`: the environment | CPU | ~2 min (measured 2026-12-05) | |
+| `pc-smoke`: GPU smoke test | GPU | a few minutes, plus node start | `pc-setup` succeeded |
+| `pc-download`: `active_matter`, 49 GB | CPU | ~10 min (measured) | `pc-setup` succeeded |
 
 Leave out `--download` if the course provides the data somewhere on the cluster. In that case set
 `THE_WELL_DATA_DIR` to the folder that contains `active_matter/` (in `~/.bashrc`), and add it to
@@ -122,9 +124,11 @@ Leave out `--download` if the course provides the data somewhere on the cluster.
 Watch:
 
 ```bash
-squeue --me                    # PD = waiting, CF = cloud node starting (a few minutes), R = running
+hpc/status.sh                  # queue, how each job ended, last log lines of failures
 tail -f /scratch/$USER/preventing-collapse/logs/pc-setup-<id>.out     # Ctrl-C stops watching, not the job
 ```
+
+The jobs do not depend on your OnDemand session: if it ends, open a new one and run `hpc/status.sh`.
 
 What success looks like:
 - `pc-setup-<id>.out` ends with `[build] python 3.11.x, torch 2.15.0+cu132 (CUDA runtime 13.2)`,
@@ -161,15 +165,19 @@ on the folders in `/scratch/$USER/preventing-collapse/wandb/`.
 The whole chain on real data: container, start-up checks, 200 training steps, one validation pass,
 checkpoints, wandb.
 
+Pasting long lines into the OnDemand terminal can break them (a line split in the middle of an
+override submits a job without it). These lines are short on purpose:
+
 ```bash
-hpc/submit_train.sh --time 0:40:00 --name pc-dryrun --fresh \
-    train.num_epochs=1 +train.steps=200 train.report_every=20 train.run_name=hpc-dryrun 'wandb.tags=[smoke]'
+a="train.num_epochs=1 +train.steps=200"
+b="train.report_every=20 train.run_name=hpc-dryrun"
+hpc/submit_train.sh --time 0:40:00 --name pc-dryrun --fresh $a $b
 ```
 
-While it runs, and after:
+Once it runs, the log's `[run] command:` line must show all five settings. While it runs, and after:
 
 ```bash
-srun --jobid=<id> --overlap nvidia-smi                                   # GPU utilization right now
+hpc/status.sh                                                            # progress bar, GPU utilization now
 tail -n 40 /scratch/$USER/preventing-collapse/logs/pc-dryrun-<id>.out    # last line: [run] ... exit status 0
 sacct -j <id> --format=JobID,State,Elapsed,MaxRSS,ReqMem                 # host RAM actually used
 ```
@@ -232,9 +240,42 @@ Arguments are the same as for `scripts/launch_probe.sh` (main README, "Probing")
 Scratch is not backed up. Download small result files (`probe_results.json`, `config.yaml`) with
 OnDemand's Files app, or commit them into the clone. Keep checkpoints on scratch.
 
+## Knowing what your jobs do
+
+Job e-mails did not arrive on Cloud Bursting (2026-12-05). Two replacements:
+
+**`hpc/status.sh`** (read-only, a few seconds plus ~10 s per running GPU job) shows, in one go:
+jobs waiting or running; every job of the last 2 days (`--days N`) and how it ended (`ok`, time
+limit, node lost, failed, ...); for running jobs the progress bar and the GPU utilization right now
+(5 samples); the last log lines of jobs that did not end well; the newest `last.pt` and how old it is
+(rewritten every 100 steps: older than ~15 min while a job runs means it is stuck); your GPU and CPU
+hours used of the limit.
+
+**Push notifications.** Jobs run through `hpc/run.sbatch` (training, smoke test, download, probes)
+post a message when they start and when they end (finished, failed, or stopped by Slurm), with the
+log's last lines, to `PC_NOTIFY_URL`. Nodes reach the internet over HTTPS, so this works where e-mail
+does not. Set it up once, in the OnDemand terminal:
+
+1. Pick a service:
+   - **ntfy** (phone, no account): install the ntfy app, subscribe to a topic with a long random name
+     (e.g. from `openssl rand -hex 12`), URL `https://ntfy.sh/<that name>`. Anyone who knows the
+     name can read the messages, so keep it unguessable.
+   - **Slack** (a channel for the team): an incoming webhook, URL `https://hooks.slack.com/services/...`.
+   - **Discord**: a channel webhook, URL `https://discord.com/api/webhooks/...`.
+2. `echo 'export PC_NOTIFY_URL=<the URL>' >> ~/.bashrc`, then `source ~/.bashrc`. Not in
+   `hpc/config.sh`: the URL is a secret and the file is in git.
+3. `hpc/notify.sh` sends a test message. Jobs submitted from then on notify.
+
+A message cannot come from a node that vanished (instance shut down): its job then just never
+reports an end. With `--chain`, the continuation job's start message says `continues job <id>, which
+ended NODE_FAIL`; otherwise `hpc/status.sh` shows it.
+
+For training runs, wandb shows the run's state and GPU charts from any browser or the wandb app.
+
 ## Everyday commands
 
 ```bash
+hpc/status.sh                                        # what everything is doing; start here
 squeue --me                                          # --start for estimated start times
 squeue --me -o "%.10i %.20j %.2t %.10M %.12l %.25R"  # with the reason a job waits
 tail -f /scratch/$USER/preventing-collapse/logs/<name>-<id>.out
@@ -267,16 +308,20 @@ Any one-off command in the container, as a batch job:
 - PyPI, GitHub, astral.sh, Hugging Face and wandb are reachable from a CPU node. `tmux` is not installed.
 - Partition sizes and limits: see the table at the top.
 
+First setup (`hpc/submit_setup.sh --download`, 2026-12-05):
+- The overlay opens writable **without `--fakeroot`**. The install took under a minute, the whole
+  setup job about 2 minutes.
+- Smoke test passed on an `NVIDIA A100-SXM4-40GB` (capability 8.0): the driver runs torch's CUDA 13.2
+  runtime; depthwise Conv3d fwd+bwd 4.0 ms (16 ms on the workstation's capped GB10); `torch.compile` works.
+- Download: 45 / 16 / 21 files, 49 GB, in 9 minutes.
+- Job e-mails did not arrive (see "Knowing what your jobs do").
+
 ## Open points, to settle on the first real test
 
-- **`--fakeroot` or not** with singularity-ce: tried automatically; the build log says which worked.
-- **Driver**: torch 2.15's PyPI wheel brings its own CUDA 13.2 runtime, so the driver on the A100
-  nodes must support CUDA 13. If the smoke test reports CUDA as not available, that is the first suspect.
 - **Data-loader throughput vs. the 20-minute idle-GPU rule** (step 6): the most likely real problem,
   all the more because the data is read over NFS.
 - `sacct` must work inside jobs for `--chain`. If it does not, a continuation runs anyway, and
   `hpc/train.sh` still resumes or exits correctly.
-- Job e-mails go to `$USER@nyu.edu`; it is not known whether this cluster sends them.
 
 ## Torch (not for coursework)
 

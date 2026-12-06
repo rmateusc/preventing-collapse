@@ -317,3 +317,142 @@ def test_pc_find_sif(tmp_path):
     found = lambda **e: subprocess.run(["bash", "-c", script], env=clean_env(**e), capture_output=True, text=True).stdout.strip()
     assert found(PC_SIF_CANDIDATES=f"{a} {b}") == str(b)            # first candidate that exists
     assert found(PC_SIF="/explicit.sif", PC_SIF_CANDIDATES=f"{b}") == "/explicit.sif"
+
+
+# --- hpc/run.sbatch: push notifications --------------------------------------------------------------
+
+def run_notifying_job(tmp_path, url, container_body="exit 0\n", **env_extra):
+    """run.sbatch as job 12 "pc-test", its output going to its log like under Slurm. Returns
+    (result, log text, [(curl args, body), ...])."""
+    env, _ = fake_cluster(tmp_path, env_extra.pop("previous_state", ""))
+    if "PC_CONTINUE_AFTER" not in env_extra:
+        del env["PC_CONTINUE_AFTER"]
+    env.update(SLURM_JOB_NAME="pc-test", **env_extra)
+    if url is not None:
+        env["PC_NOTIFY_URL"] = url
+    calls = tmp_path / "curl"
+    calls.mkdir()
+    make_stub(tmp_path / "bin" / "curl", f'n=$(ls {calls} | grep -c args)\nprintf "%s\\n" "$@" > {calls}/$n.args\n'
+                                         f'cat > {calls}/$n.body\nexit ${{CURL_EXIT:-0}}\n')
+    make_stub(tmp_path / "bin" / "apptainer", container_body)
+    log = tmp_path / "scratch" / "logs" / "pc-test-12.out"
+    log.parent.mkdir(parents=True)
+    with open(log, "w") as out:
+        r = subprocess.run(["bash", str(HPC / "run.sbatch"), "hpc/train.sh", "seed=0"], env=env, cwd=tmp_path,
+                           stdout=out, stderr=subprocess.PIPE, text=True, timeout=60)
+    n = len(list(calls.glob("*.args")))
+    sent = [((calls / f"{i}.args").read_text().splitlines(), (calls / f"{i}.body").read_text()) for i in range(n)]
+    return r, log.read_text(), sent
+
+
+def test_run_sbatch_notifies_start_and_end(tmp_path):
+    progress = r'printf "loss 0.9\\n 10%%|#  | 20/200\\r 50%%|## | 100/200\\r100%%|###| 200/200\\n"'
+    r, log, sent = run_notifying_job(tmp_path, "https://ntfy.sh/pc-topic", progress + "\nexit 0\n")
+    assert r.returncode == 0, r.stderr
+    assert len(sent) == 2
+    (start_args, start), (end_args, end) = sent
+    assert start.startswith("pc-test 12 started on ") and "hpc/train.sh seed=0" in start
+    assert any(a.startswith("Title: pc-test 12 started on") for a in start_args)
+    assert start_args[-1] == "https://ntfy.sh/pc-topic"
+    assert end.startswith("pc-test 12 finished after 0:00 h")
+    assert "100%|###| 200/200" in end and "100/200" not in end   # only the bar's last state
+    assert "[run]" not in end and end.rstrip().endswith("log: " + str(tmp_path / "scratch/logs/pc-test-12.out"))
+
+
+def test_run_sbatch_failure_notification_is_valid_json(tmp_path):
+    import json
+    body = 'printf "Traceback\\n\\tfile \\"x.py\\", \\\\ path\\n\\033[31mValueError: bad \\"x\\"\\033[0m\\n"\nexit 3\n'
+    r, log, sent = run_notifying_job(tmp_path, "https://hooks.slack.com/services/T/B/C", body)
+    assert r.returncode == 3
+    assert len(sent) == 2
+    for args, payload in sent:
+        assert "Content-Type: application/json" in args
+        json.loads(payload)                                       # quotes, backslashes, tabs, ESC: still valid
+    text = json.loads(sent[1][1])["text"]
+    assert text.startswith("pc-test 12 FAILED (exit status 3) after") and 'ValueError: bad "x"' in text
+    discord = run_notifying_job(tmp_path / "d", "https://discord.com/api/webhooks/1/abc")[2]
+    assert "content" in json.loads(discord[0][1])
+
+
+def test_run_sbatch_without_url_or_with_a_broken_one(tmp_path):
+    r, _, sent = run_notifying_job(tmp_path / "none", None)
+    assert r.returncode == 0 and sent == []
+    r, _, sent = run_notifying_job(tmp_path / "down", "https://ntfy.sh/x", CURL_EXIT="22")
+    assert r.returncode == 0 and len(sent) == 2                   # the job's result does not depend on it
+    assert "notification not sent" in r.stderr
+
+
+def test_run_sbatch_notifications_of_continuation_jobs(tmp_path):
+    r, _, sent = run_notifying_job(tmp_path / "skip", "https://ntfy.sh/x", previous_state="COMPLETED",
+                                   PC_CONTINUE_AFTER="11")
+    assert r.returncode == 0 and sent == []                       # nothing to continue: nothing to report
+    r, _, sent = run_notifying_job(tmp_path / "cont", "https://ntfy.sh/x", previous_state="NODE_FAIL",
+                                   PC_CONTINUE_AFTER="11")
+    assert "continues job 11, which ended NODE_FAIL" in sent[0][1]
+
+
+def test_run_sbatch_reports_a_job_stopped_by_slurm(tmp_path):
+    # Slurm's SIGTERM reaches every process of the job: here the command signals the batch script itself.
+    r, _, sent = run_notifying_job(tmp_path, "https://ntfy.sh/x", "kill -TERM $PPID\nexit 143\n")
+    assert r.returncode == 143
+    assert sent[1][1].startswith("pc-test 12 stopped by Slurm")
+
+
+def test_notify_sh(tmp_path):
+    make_stub(tmp_path / "bin" / "curl", f'cat > {tmp_path}/body\n')
+    env = clean_env(PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", PC_SCRATCH=str(tmp_path / "scratch"))
+    r = subprocess.run(["bash", str(HPC / "notify.sh")], env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "PC_NOTIFY_URL is not set" in r.stderr
+    env["PC_NOTIFY_URL"] = "https://ntfy.sh/x"
+    r = subprocess.run(["bash", str(HPC / "notify.sh"), "hello"], env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "sent" and (tmp_path / "body").read_text().startswith("hello")
+
+
+# --- hpc/status.sh -----------------------------------------------------------------------------------
+
+SACCT_ROWS = """58214|ood-jupyter|n2c48m24|CANCELLED by 0|2026-12-05T11:50:00|00:40:00|0:0
+58215|pc-setup|n2c48m24|COMPLETED|2026-12-05T12:11:00|00:01:14|0:0
+58300|pc-train|c12m85-a100-1|NODE_FAIL|2026-12-05T13:00:00|00:25:00|0:0
+58301|pc-oops|c12m85-a100-1|FAILED|2026-12-05T14:00:00|00:01:00|1:0
+59649|pc-dryrun|c12m85-a100-1|RUNNING|2026-12-06T10:00:00|00:05:00|0:0
+"""
+
+
+def test_status_sh(tmp_path):
+    scratch = tmp_path / "scratch"
+    logs = scratch / "logs"
+    logs.mkdir(parents=True)
+    (logs / "pc-dryrun-59649.out").write_text("[run] start\n 10%|#| 20/200\r 25%|##| 50/200 [01:00<03:00, 1.20s/it]")
+    (logs / "pc-oops-58301.out").write_text("[run] start\nTraceback\n  raise ValueError\nValueError: boom\n[run] exit status 1\n")
+    (logs / "pc-train-58300.out").write_text("epoch 3\n")
+    run_dir = scratch / "checkpoints" / "run-a_2026-12-05"
+    run_dir.mkdir(parents=True)
+    (run_dir / "last.pt").write_text("")
+    bin_dir = tmp_path / "bin"
+    (tmp_path / "sacct_rows").write_text(SACCT_ROWS)
+    make_stub(bin_dir / "sacct", f'cat {tmp_path}/sacct_rows\n')
+    make_stub(bin_dir / "squeue", 'if [[ " $* " == *" -h "* ]]; then printf "59649|pc-dryrun|gres/gpu:1\\n'
+                                  '59641|ood-jupyter|N/A\\n"; else echo "  JOBID NAME"; fi\n')
+    make_stub(bin_dir / "srun", f'printf "%s\\n" "$@" > {tmp_path}/srun_args\nenv > {tmp_path}/srun_env\n'
+                                'printf "97, 12000\\n95, 12000\\n0, 12000\\n98, 12000\\n96, 12000\\n"\n')
+    make_stub(bin_dir / "sshare", 'echo " ds_ga_1008_002-2026fa||cpu=999,gres/gpu=999"\n'
+                                  'echo "tester|cpu=360000,gres/gpu=18000|cpu=600,mem=0,gres/gpu=30,gres/gpumem=0"\n')
+    env = clean_env(PATH=f"{bin_dir}:{os.environ['PATH']}", PC_SCRATCH=str(scratch), USER="tester",
+                    SLURM_JOB_ID="59641", SLURM_JOBID="59641")
+    r = subprocess.run(["bash", str(HPC / "status.sh")], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    history = out.split("== jobs of the last 2 days")[1].split("==")[0]
+    assert "ood-jupyter" not in history
+    assert re.search(r"58215 +pc-setup .* COMPLETED .*0:0 +ok", history)
+    assert re.search(r"58300 .* NODE_FAIL .*node lost", history) and "12-05 13:00" in history
+    assert "50/200 [01:00<03:00, 1.20s/it]" in out
+    assert "GPU: 97% 95% 0% 98% 96%   memory 11.7 GB" in out
+    srun_args = (tmp_path / "srun_args").read_text().splitlines()
+    assert "--jobid=59649" in srun_args and "--overlap" in srun_args
+    assert "SLURM_JOB_ID=" not in (tmp_path / "srun_env").read_text()   # a step of 59649, not of this terminal
+    bad = out.split("did not end well")[1]
+    assert "ValueError: boom" in bad and "epoch 3" in bad
+    assert "min ago   run-a_2026-12-05" in out or re.search(r"\d+ min ago +run-a_2026-12-05", out)
+    assert "GPU hours: 0.5 used of 300, 299.5 left" in out
+    assert "CPU hours: 10.0 used of 6000, 5990.0 left" in out

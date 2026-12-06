@@ -21,8 +21,16 @@
 : "${PC_SBATCH_CPU:=--partition=n2c48m24}"
 : "${PC_SBATCH_INTERACTIVE:=--partition=interactive}"
 # Job e-mails. PC_MAIL= (set, but empty): no e-mails. (Not named MAIL: bash uses that for the local mail spool.)
+# On Cloud Bursting they did not arrive (2026-12-05): hpc/status.sh and PC_NOTIFY_URL below instead.
 : "${PC_MAIL=$USER@nyu.edu}"
 : "${PC_MAIL_TYPE:=BEGIN,END,FAIL}"
+# Push notifications: jobs run through hpc/run.sbatch (training, smoke test, download) post a message
+# when they start and when they end, over HTTPS. Empty: none. The URL is a secret, so set it in
+# ~/.bashrc on the cluster, never in this file (hpc/README.md, "Knowing what your jobs do"):
+#   export PC_NOTIFY_URL=https://ntfy.sh/<long random topic>      # phone app "ntfy"
+#   export PC_NOTIFY_URL=https://hooks.slack.com/services/...     # Slack incoming webhook
+#   export PC_NOTIFY_URL=https://discord.com/api/webhooks/...     # Discord webhook
+: "${PC_NOTIFY_URL:=}"
 
 # --- container ---------------------------------------------------------------------------------
 # Apptainer, or singularity (its older name) where that is what the nodes have.
@@ -51,7 +59,7 @@ PC_CACHE=$PC_SCRATCH/cache
 # Extra host paths to make visible in the container, comma-separated (e.g. a shared copy of the
 # dataset elsewhere). $PC_SCRATCH, /scratch/$USER (if it exists), $HOME and the clone are always visible.
 : "${PC_BIND:=}"
-export PC_REPO PC_SCRATCH PC_ENV PC_OVERLAY PC_LOGS PC_CACHE PC_BIND PC_ACCOUNT PC_MAIL PC_MAIL_TYPE
+export PC_REPO PC_SCRATCH PC_ENV PC_OVERLAY PC_LOGS PC_CACHE PC_BIND PC_ACCOUNT PC_MAIL PC_MAIL_TYPE PC_NOTIFY_URL
 export PC_SBATCH_GPU PC_SBATCH_CPU PC_SBATCH_INTERACTIVE PC_SIF PC_SIF_CANDIDATES
 # (PC_APPTAINER is not exported: each node looks up its own, unless you export it yourself.)
 
@@ -81,6 +89,27 @@ pc_find_sif() {
     local c
     for c in $PC_SIF_CANDIDATES; do [[ -f $c ]] && { echo "$c"; return; }; done
     ls -1 /share/apps/images/*ubuntu*2[24].*.sif 2>/dev/null | sort -V | tail -n 1
+}
+
+# Post a notification to $PC_NOTIFY_URL: pc_notify TITLE [BODY]. Does nothing without a URL; otherwise
+# returns curl's status (callers must not fail on it) and waits at most 15 s.
+pc_notify() {
+    [[ -n ${PC_NOTIFY_URL:-} ]] || return 0
+    local title=${1//[$'\r\n\t']/ } text key
+    # Control characters (colour codes ...) would make invalid JSON; tabs and newlines stay.
+    text=$(printf '%s\n%s' "$title" "${2:-}" | tr -d '\000-\010\013-\037\177')
+    text=${text:0:1800}                                  # Discord takes 2000 characters at most
+    case $PC_NOTIFY_URL in
+        https://hooks.slack.com/*) key=text ;;
+        https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) key=content ;;
+        *)  # ntfy and anything else that takes a plain-text POST
+            printf '%s' "$text" | curl -fsS -m 15 -o /dev/null -H "Title: $title" \
+                -H 'Content-Type: text/plain; charset=utf-8' --data-binary @- "$PC_NOTIFY_URL"
+            return ;;
+    esac
+    text=${text//\\/\\\\}; text=${text//\"/\\\"}; text=${text//$'\t'/\\t}; text=${text//$'\n'/\\n}
+    printf '{"%s": "%s"}' "$key" "$text" | curl -fsS -m 15 -o /dev/null \
+        -H 'Content-Type: application/json' --data-binary @- "$PC_NOTIFY_URL"
 }
 
 # Forget the Slurm job this shell runs in, before submitting a new one: an Open OnDemand / Jupyter
