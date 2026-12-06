@@ -439,7 +439,8 @@ def test_evaluate_probes_on_informative_and_uninformative_features():
     assert res["sgd_head"]["standardized"]["test"]["mean"]["r2"] > res["sgd_head"]["raw"]["test"]["mean"]["r2"]   # offset 5, 3 epochs
     held = res["heldout_combinations"]
     assert len(held["split"]["heldout_combinations"]) == 5 and held["poolings"]["mean"]["ridge"]["test"]["mean"]["r2"] > 0.5
-    assert held["n_trajectories"]["test"] == 5 * 4
+    assert held["n_trajectories"]["test"] == 5 * 3                       # train + valid files only (2 + 1 per combination)
+    assert not any(t.startswith("test/") for t in held["split"]["test_trajectories"] + held["split"]["valid_trajectories"])
     assert res["features"]["train"]["dim"] == 6 and res["features"]["train"]["abs_mean_over_std_median"] > 1
 
     null = PR.evaluate_probes(synthetic_data(informative=False), ["mean"], HEAD_CFG, n_boot=200, log=lambda m: None)
@@ -676,3 +677,22 @@ def test_raw_statistic_features():
     f = PR.raw_statistic_features(stats)
     assert f.shape == (1, 12) and torch.allclose(f[0, :4], stats[0].double())
     assert torch.allclose(f[0, 4:8], torch.log(stats[0].double().abs() + 1e-8)) and torch.allclose(f[0, 8:], stats[0].double() ** 2)
+
+
+def test_development_view_keeps_test_files_out():
+    data = synthetic_data()
+    for split in ("valid", "test"):   # 2 trajectories per combination in valid, so both halves cover every combination
+        data[split] = {k: np.concatenate([v, v]) for k, v in data[split].items()}
+        data[split]["traj"] = np.array([f"{t}{'#b' if i >= len(data[split]['traj']) // 2 else ''}" for i, t in enumerate(data[split]["traj"])])
+    view = PR.development_view(data, seed=0)
+    assert view["train"] is data["train"]
+    sel, rep = set(view["valid"]["traj"].tolist()), set(view["test"]["traj"].tolist())
+    assert sel and rep and not sel & rep and sel | rep == set(data["valid"]["traj"].tolist())   # a split of valid
+    assert not any(t.startswith("test/") for t in sel | rep)                                     # test files unused
+    assert {tuple(p) for p in view["valid"]["params"].tolist()} == {tuple(p) for p in view["test"]["params"].tolist()}
+    assert PR.development_view(data, seed=0)["test"]["traj"].tolist() == view["test"]["traj"].tolist()   # fixed by the seed
+
+    res = PR.evaluate_probes(view, ["mean"], HEAD_CFG, n_boot=50, log=lambda m: None, heldout_splits=("train", "valid", "test"))
+    assert res["poolings"]["mean"]["ridge"]["test"]["mean"]["r2"] > 0.7
+    rows = PR.results_rows({"conditions": {"clean": res}, "upstream_head": None, "report_split": "valid-half"})
+    assert {r["evaluation"] for r in rows} == {"valid-half", "held-out combinations"}
