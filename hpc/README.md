@@ -6,9 +6,10 @@ Torch for coursework. The `hpc/` scripts build the Python environment once into 
 on scratch, and every job mounts it read-only. Everything per-user comes from `$USER`, so each
 student runs the same commands with their own files, jobs and limits.
 
-> **Status (2026-12-05): written, not yet run on the cluster.** The scripts' decisions are tested
-> with stubs (`tests/test_hpc_scripts.py`), and `hpc/smoke_test.py` was run on the workstation.
-> Follow "First time" below, and paste the output back if a step fails.
+> **Status (2026-12-06):** steps 1-5 below have run on the cluster: environment build, GPU smoke
+> test and data download on 2026-12-05 (see "Checked on the cluster"), logins on 2026-12-06. The dry
+> run (step 6) and a full training run are still to come. New to the project? Accounts, GitHub key and
+> wandb team come first: the main README's [Setup](../README.md#setup) goes step by step.
 
 ## The cluster's rules (from the course page)
 
@@ -84,11 +85,14 @@ open a new terminal. tmux is not needed here.
 
 ### 2. Get the code
 
+The repository is private, and GitHub does not accept passwords for git: give the cluster its own SSH
+key first (main README, "Setup", step A2).
+
 ```bash
 cd ~
-git clone https://github.com/rmateusc/preventing-collapse.git     # first time only (or the git@ URL with an SSH key)
+git clone git@github.com:rmateusc/preventing-collapse.git     # first time only
 cd ~/preventing-collapse
-git fetch && git checkout hpc-torch-apptainer && git pull
+git checkout main && git pull
 ```
 
 ### 3. Look at the cluster (read-only, seconds)
@@ -150,7 +154,7 @@ The OnDemand terminal is already a job on a compute node, so run the logins in t
 there, once `pc-setup` has finished:
 
 ```bash
-hpc/container.sh wandb login       # writes ~/.netrc; jobs read it from there
+hpc/container.sh wandb login --host https://api.wandb.ai   # writes ~/.netrc; jobs read it from there
 hpc/container.sh hf auth login     # optional; token goes to $HF_HOME on scratch
 ```
 
