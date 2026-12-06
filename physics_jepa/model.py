@@ -190,7 +190,9 @@ class BCS(torch.nn.Module):
         with torch.no_grad():
             dev = views.device
             g = torch.Generator(device=dev)
-            g.manual_seed((self.seed << 32) + self.step)
+            # mixed into 32 bits: the CPU generator ignores the upper 32 bits of a seed.
+            # hash() of an int tuple is deterministic (not randomized per process), so all DDP ranks agree.
+            g.manual_seed(hash((self.seed, self.step)) & 0xFFFFFFFF)
             proj_shape = (views.size(2), self.num_slices)
             A = torch.randn(proj_shape, device=dev, generator=g)
             A /= A.norm(p=2, dim=0)
