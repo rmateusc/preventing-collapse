@@ -35,6 +35,14 @@ def test_same_step_and_seed_reproduce_the_loss():
     assert not torch.allclose(BCS(num_slices=16, seed=4)(x, y), BCS(num_slices=16, seed=3)(x, y))
 
 
+def test_resample_false_keeps_fixed_directions():
+    x, y = _views()
+    bcs = BCS(num_slices=16, resample=False)
+    a, b = bcs(x, y), bcs(x, y)
+    assert bcs.step == 0
+    assert torch.allclose(a, b)
+
+
 def test_loss_fn_uses_the_persistent_bcs():
     x, y = (v.reshape(4, 8, 1, 2, 2) for v in _views(n=4, d=32))  # b c t h w
     bcs = BCS(num_slices=16)

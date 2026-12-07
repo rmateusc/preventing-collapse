@@ -364,7 +364,8 @@ class Trainer:
             from functools import partial
             # [local] one BCS for the whole run, so its projection directions change every step (see BCS);
             # kept on the trainer so preventing_collapse/resume.py can save and restore its step
-            self.bcs = BCS(num_slices=self.train_cfg.num_slices, seed=self.cfg.get("seed", None) or 0)
+            self.bcs = BCS(num_slices=self.train_cfg.num_slices, seed=self.cfg.get("seed", None) or 0,
+                           resample=self.train_cfg.get("bcs_resample", True))
             loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices, bcs=self.bcs)
 
         if self.world_size > 1:

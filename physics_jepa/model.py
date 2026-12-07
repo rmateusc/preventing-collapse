@@ -156,10 +156,12 @@ class BCS(torch.nn.Module):
     # directions change every training step (as in LeJEPA); upstream built a new BCS per call, so step
     # was always 0 and the same directions were reused forever. All DDP ranks advance it in lockstep.
     # `seed` (the run's seed, or 0) offsets it so different seeds also draw different directions.
-    def __init__(self, num_slices=1024, seed=0):
+    # `resample=False` keeps the step at 0, i.e. upstream's fixed directions (for A/B comparisons).
+    def __init__(self, num_slices=1024, seed=0, resample=True):
         super().__init__()
         self.num_slices = num_slices
         self.seed = int(seed)
+        self.resample = bool(resample)
         self.step = 0
 
     @staticmethod
@@ -198,7 +200,7 @@ class BCS(torch.nn.Module):
             A /= A.norm(p=2, dim=0)
         views_A = views @ A
         # [local] advance only on training calls: validation (under no_grad) reuses the current directions
-        if torch.is_grad_enabled():
+        if self.resample and torch.is_grad_enabled():
             self.step += 1
         return sum(self.epps_pulley(v).mean() for v in views_A) / len(views)
 

@@ -33,6 +33,9 @@ train:
   cov_coeff: 2
   bcs_coeff: 1
   num_slices: 1024
+  # [local] SIGReg: new random projection directions every step (true, as in LeJEPA) or upstream's
+  # fixed directions (false). Only for model.loss=gaussian_matching.
+  bcs_resample: true
   predict_n_steps: false
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
