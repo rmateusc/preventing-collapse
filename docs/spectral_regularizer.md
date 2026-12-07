@@ -51,7 +51,9 @@ small sample weight limits pressure to separate just eight samples; channel and
 sample variation are complementary but may compete with useful physical structure.
 Disable a coefficient or level weight for component ablations; weights are not
 silently renormalized. Active levels report both raw penalties even when one
-coefficient is zero. A disabled level, or both coefficients zero, skips its statistics.
+coefficient is zero; zero-weighted contributions are excluded from loss assembly.
+Disabled levels skip ordinary-call statistics but retain detached diagnostics at
+the reporting interval. See [controlled ablations](ablation_studies.md).
 
 ## Gradient and scientific limits
 

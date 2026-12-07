@@ -1,0 +1,12 @@
+# Controlled ablation: all scientific defaults inherited from the full objective.
+defaults:
+  - train_activematter_spectral
+  - _self_
+
+train:
+  run_name: multilevel-spectral-spectral-only
+  spectral:
+    variance_coeff: 0.0
+
+# Separate roots even for concurrent starts; JEPA_OUT_PATH retains team convention.
+out_path: "${oc.env:JEPA_OUT_PATH,/scratch/${oc.env:USER}/fall26/checkpoints}/ablations/spectral-only"

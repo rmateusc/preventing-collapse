@@ -73,12 +73,16 @@ def test_coefficient_isolation(v, s):
     if v or s:
         expected += v*result['channel_variance'] + s*result['channel_spectral']
     torch.testing.assert_close(result['loss'], expected)
-    assert 'sample_variance' not in result
+    assert not result['sample_variance'].requires_grad
+    assert result['sample_variance_weighted'] == 0
+    assert result['sample_spectral_weighted'] == 0
 
 
 def test_disabled_levels_do_not_construct_covariance():
     x = torch.randn(1, 3, 1, 1, 1, requires_grad=True)
-    result = MultilevelSpectralLoss(channel_weight=0, sample_weight=0)(x, x)
+    loss = MultilevelSpectralLoss(channel_weight=0, sample_weight=0)
+    loss.calls = 1  # Non-reporting calls still skip disabled covariance entirely.
+    result = loss(x, x)
     assert set(result) == {'prediction', 'loss'}
     result['loss'].backward()
     assert torch.isfinite(x.grad).all()

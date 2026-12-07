@@ -90,13 +90,40 @@ class MultilevelSpectralLoss:
             result = {'prediction': raw_prediction}
             total = self.sim_coeff * raw_prediction
             for level, weight in [('channel', self.channel_weight), ('sample', self.sample_weight)]:
-                if weight == 0 or (self.variance_coeff == 0 and self.spectral_coeff == 0):
+                enabled = weight != 0 and (self.variance_coeff != 0 or self.spectral_coeff != 0)
+                if not enabled:
+                    # Diagnostics are observations, not regularization. Keep disabled levels
+                    # visible at the same interval without building an optimization graph.
+                    if diagnostics:
+                        with torch.no_grad():
+                            observations = (0 if x.ndim != 5 else
+                                            x.shape[0] if level == 'sample' else x.numel() // x.shape[1])
+                            if observations < 2:
+                                result[f'{level}_diagnostics_unavailable'] = x.new_ones(())
+                            else:
+                                try:
+                                    views = [self.penalties(z, level, True) for z in (x, y)]
+                                except torch.linalg.LinAlgError:
+                                    # A diagnostic-only eigensolver failure cannot affect loss.
+                                    # Flag it rather than inventing a spectrum or zero variance.
+                                    result[f'{level}_diagnostics_unavailable'] = x.new_ones(())
+                                else:
+                                    for name in views[0]:
+                                        result[f'{level}_{name}'] = (views[0][name] + views[1][name]) / 2
+                        for name in ('variance', 'spectral'):
+                            result[f'{level}_{name}_weighted'] = x.new_zeros(())
                     continue
                 views = [self.penalties(z, level, diagnostics) for z in (x, y)]
                 for name in views[0]:
                     value = (views[0][name] + views[1][name]) / 2
                     result[f'{level}_{name}'] = value
                 for name, coefficient in [('variance', self.variance_coeff), ('spectral', self.spectral_coeff)]:
+                    if coefficient == 0:
+                        # Never form 0 * raw: a nonfinite disabled value must not
+                        # enter the objective or its backward graph.
+                        result[f'{level}_{name}_weighted'] = x.new_zeros(())
+                        result[f'{level}_{name}'] = result[f'{level}_{name}'].detach()
+                        continue
                     weighted = result[f'{level}_{name}'] * coefficient * weight
                     result[f'{level}_{name}_weighted'] = weighted
                     total = total + weighted
