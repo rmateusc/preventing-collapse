@@ -1,0 +1,19 @@
+{
+  "confirmed": false,
+  "evidence": "",
+  "dataset": "active_matter",
+  "num_frames": 4,
+  "resolution": 224,
+  "stride": 1,
+  "noise_std": 0,
+  "aggregation": "UNRESOLVED",
+  "feature_preprocessing": "UNRESOLVED",
+  "target_names": ["alpha", "zeta"],
+  "target_std_ddof": 0,
+  "hdf5_target_keys": {"alpha": "UNVERIFIED", "zeta": "UNVERIFIED"},
+  "splits": {
+    "train": {"count": null, "sample_ids_sha256": ""},
+    "val": {"count": null, "sample_ids_sha256": ""},
+    "test": {"count": null, "sample_ids_sha256": ""}
+  }
+}

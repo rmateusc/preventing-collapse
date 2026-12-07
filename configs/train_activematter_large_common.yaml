@@ -1,0 +1,31 @@
+# Shared controlled width change; criterion files below choose the objective.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  dims: [24, 48, 96, 192, 192]
+  num_res_blocks: [3, 3, 3, 9, 3]
+
+seed: 42
+
+# Each criterion gets a separate stable root. Preserve this across recovery.
+out_path: "${oc.env:JEPA_OUT_PATH,/scratch/${oc.env:USER}/fall26/checkpoints}/capacity/${train.run_name}"
+
+wandb:
+  entity: preventing-collapse
+  project: experiment
+  mode: offline
+  name: ${train.run_name}
+  tags:
+    - capacity-scaling
+    - width-1.5
+    - latent-192
+    - params-6260712
+    - seed-42
+    - criterion-${model.loss}
+    - sim-${train.sim_coeff}
+    - std-${train.std_coeff}
+    - cov-${train.cov_coeff}
+    - bcs-${train.bcs_coeff}
+    - slices-${train.num_slices}

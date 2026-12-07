@@ -1,0 +1,9 @@
+defaults:
+  - train_activematter_large_common
+  - _self_
+
+model:
+  loss: vicreg
+
+train:
+  run_name: large-vicreg-w1.5-d192-seed42-sim2-std40-cov2
