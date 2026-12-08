@@ -193,15 +193,31 @@ class BCS(torch.nn.Module):
         self.step += 1
         return sum(self.epps_pulley(v).mean() for v in views_A) / len(views)
 
-def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024):
+def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, pool="flatten", scale_by_n=False):
+    """x, y: (B, C, T, H, W). The prediction loss always uses the full maps.
+
+    [local] Two options, both off by default (= upstream), following LeJEPA (arXiv 2511.08544) and LeWM:
+      pool="mean"      SIGReg sees one C-dim vector per sample (mean over T, H, W) instead of the
+                       flattened (T*H*W*C)-dim map; both papers apply it to one global embedding per sample.
+      scale_by_n=True  multiply the Epps-Pulley statistic by the number of samples N, as the papers' code
+                       does (EP = N * integral); without it the regularizer is N times weaker.
+    """
     bcs = BCS(num_slices=num_slices)
 
-    # Flatten to (N, C) where N = B*T*H*W
-    x = rearrange(x, 'b c t h w -> b (t h w c)')
-    y = rearrange(y, 'b c t h w -> b (t h w c)')
-
     sim_loss = F.mse_loss(x, y)
-    bcs_loss = bcs(x, y)
+
+    if pool == "mean":
+        xs, ys = x.mean(dim=(2, 3, 4)), y.mean(dim=(2, 3, 4))
+    elif pool == "flatten":
+        xs = rearrange(x, 'b c t h w -> b (t h w c)')
+        ys = rearrange(y, 'b c t h w -> b (t h w c)')
+    else:
+        raise ValueError(f"unknown SIGReg pooling {pool!r} (expected 'flatten' or 'mean')")
+
+    bcs_loss = bcs(xs, ys)
+    if scale_by_n:
+        world = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1
+        bcs_loss = bcs_loss * xs.size(0) * world
 
     loss_dict = {
         'loss': sim_coeff * sim_loss + bcs_coeff * bcs_loss,

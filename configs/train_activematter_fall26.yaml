@@ -30,6 +30,11 @@ train:
   cov_coeff: 2
   bcs_coeff: 1
   num_slices: 1024
+  # [local] SIGReg (model.loss=gaussian_matching) options, defaults = upstream. See vicreg_loss_bcs.
+  # bcs_pool: "flatten" (whole map per sample) or "mean" (one 128-dim vector per sample, as in LeJEPA / LeWM)
+  # bcs_scale_by_n: multiply the Epps-Pulley statistic by the batch size, as in the papers' code
+  bcs_pool: flatten
+  bcs_scale_by_n: false
   predict_n_steps: false
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
