@@ -130,7 +130,9 @@ def fake_cluster(tmp_path, previous_state):
 @pytest.mark.parametrize("state, runs", [("TIMEOUT", True), ("PREEMPTED", True), ("NODE_FAIL", True), ("", True),
                                          ("COMPLETING", True),   # stays transitional: give up waiting, continue
                                          ("COMPLETED", False), ("FAILED", False), ("CANCELLED by 1234", False),
-                                         ("OUT_OF_MEMORY", False)])
+                                         ("OUT_OF_MEMORY", False),
+                                         # still alive after the wait (requeued): it continues its run itself
+                                         ("RUNNING", False), ("PENDING", False), ("REQUEUED", False)])
 def test_continuation_runs_only_after_an_interruption(tmp_path, state, runs):
     env, record = fake_cluster(tmp_path, state)
     r = subprocess.run(["bash", str(HPC / "run.sbatch"), "hpc/train.sh", "seed=0"], env=env, cwd=tmp_path,
@@ -143,6 +145,30 @@ def test_continuation_runs_only_after_an_interruption(tmp_path, state, runs):
         assert "--nv" not in args                                 # nvidia-smi lists no GPU: a CPU job
         assert "/images/test.sif" in args and args[-2:] == ["hpc/train.sh", "seed=0"]
         assert args[args.index("--bind") + 1] == f"{tmp_path}/scratch"
+
+
+def test_a_previous_job_that_is_still_alive_is_not_continued_in_parallel(tmp_path):
+    env, record = fake_cluster(tmp_path, "PENDING")
+    r = subprocess.run(["bash", str(HPC / "run.sbatch"), "hpc/train.sh"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "job 11 is still PENDING" in r.stdout and not record.exists()
+
+
+@pytest.mark.parametrize("restarts, limit, runs", [(None, None, True), ("3", None, True), ("4", None, False),
+                                                   ("1", "0", False), ("9", "9", True)])
+def test_run_sbatch_stops_after_too_many_restarts(tmp_path, restarts, limit, runs):
+    """`#SBATCH --requeue` alone would restart a job for ever (PC_MAX_RESTARTS, default 3)."""
+    env, record = fake_cluster(tmp_path, "")
+    del env["PC_CONTINUE_AFTER"]
+    if restarts is not None:
+        env["SLURM_RESTART_COUNT"] = restarts
+    if limit is not None:
+        env["PC_MAX_RESTARTS"] = limit
+    r = subprocess.run(["bash", str(HPC / "run.sbatch"), "hpc/train.sh"], env=env, capture_output=True, text=True, timeout=60)
+    assert record.exists() == runs
+    if runs:
+        assert r.returncode == 0, r.stderr
+    else:
+        assert r.returncode == 1 and f"restarted {restarts} times" in r.stderr and "PC_MAX_RESTARTS" in r.stderr
 
 
 def test_continuation_waits_for_the_final_state(tmp_path):

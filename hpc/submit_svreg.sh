@@ -11,7 +11,7 @@
 #   hpc/submit_svreg.sh list                                   # the experiment table
 #
 #   hpc/submit_svreg.sh screen 2a                        # vicreg tok-l10 pool-l10 both-l10
-#   hpc/submit_svreg.sh screen 2b-pool                   # pool-l1 pool-l100 pool-axes-l10
+#   hpc/submit_svreg.sh screen 2b-pool                   # pool-l1 pool-l100 pool-axes-l10 pool-t03-l10
 #   hpc/submit_svreg.sh full pool-l10 0 1 2
 #   hpc/submit_svreg.sh probe $USER-svreg-pool-l10-6ep-s0        # last saved epoch
 #   hpc/submit_svreg.sh probe $USER-svreg-pool-l10-6ep-s0 1 3 5  # one job per epoch
@@ -26,6 +26,7 @@
 # Continuing: screen and full are submitted without --fresh, so a requeued job (spot preemption,
 # `#SBATCH --requeue` in hpc/run.sbatch), a --chain continuation and the same command typed again
 # all continue from last.pt; a finished run is left alone. smoke uses --fresh and --no-requeue.
+# probe and final-probe jobs are submitted with --no-requeue (a probe does not continue: it would start over).
 # RUN of probe is the train.run_name (or a run directory). A run that was continued has several
 # run directories (one per start); the encoder files are looked up in all of them.
 set -euo pipefail
@@ -33,21 +34,23 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
 
 # --- the experiments -------------------------------------------------------------------------------
-# id             stage    level   coeff  directions      ("-": not an SVReg run)
+# id             stage    level   coeff  directions  target_std   ("-": not an SVReg run / the config's value)
 EXPERIMENTS="
-vicreg           2a       -       -      -
-tok-l10          2a       tokens  10     random
-pool-l10         2a       pooled  10     random
-both-l10         2a       both    10     random
-tok-l1           2b-tok   tokens  1      random
-tok-l100         2b-tok   tokens  100    random
-tok-axes-l10     2b-tok   tokens  10     axes
-pool-l1          2b-pool  pooled  1      random
-pool-l100        2b-pool  pooled  100    random
-pool-axes-l10    2b-pool  pooled  10     axes
-both-l1          2b-both  both    1      random
-both-l100        2b-both  both    100    random
-both-axes-l10    2b-both  both    10     axes
+vicreg           2a       -       -      -           -
+tok-l10          2a       tokens  10     random      -
+pool-l10         2a       pooled  10     random      -
+both-l10         2a       both    10     random      -
+tok-l1           2b-tok   tokens  1      random      -
+tok-l100         2b-tok   tokens  100    random      -
+tok-axes-l10     2b-tok   tokens  10     axes        -
+pool-l1          2b-pool  pooled  1      random      -
+pool-l100        2b-pool  pooled  100    random      -
+pool-axes-l10    2b-pool  pooled  10     axes        -
+pool-t03-l10     2b-pool  pooled  10     random      0.3
+both-l1          2b-both  both    1      random      -
+both-l100        2b-both  both    100    random      -
+both-axes-l10    2b-both  both    10     axes        -
+both-t03-l10     2b-both  both    10     random      0.3
 "
 SMOKE_LEVELS="tokens pooled both"
 SVREG_CONFIG=configs/train_activematter_svreg.yaml
@@ -97,10 +100,10 @@ run() {
     fi
 }
 
-# lookup ID: sets level, coeff, directions; fails for an unknown id.
+# lookup ID: sets level, coeff, directions, target; fails for an unknown id.
 lookup() {
     local id stage
-    while read -r id stage level coeff directions; do
+    while read -r id stage level coeff directions target; do
         [[ $id == "$1" ]] && return 0
     done <<<"$EXPERIMENTS"
     return 1
@@ -126,6 +129,7 @@ train_args() {
     else
         targs=(--config "$SVREG_CONFIG" "train.svreg.level=$level" "train.svreg.coeff=$coeff"
                "train.svreg.directions=$directions")
+        [[ $target == - ]] || targs+=("train.svreg.target_std=$target")
     fi
 }
 # run_name ID SUFFIX: $USER-svreg-<id>-<suffix>, $USER-vicreg-<suffix> for the reference.
@@ -206,7 +210,8 @@ submit_probes() {
         job=pc-probe-${run##*/}
         job=${job/#pc-probe-$user-/pc-probe-}
         (( final )) && job=$job-final
-        run sbatch.sh --gpu --cpus-per-task=8 --mem=64G --time="$PROBE_TIME" --job-name="${job:0:60}-e$e" \
+        # --no-requeue: a probe does not continue from a checkpoint; a requeued one would start over.
+        run sbatch.sh --gpu --cpus-per-task=8 --mem=64G --time="$PROBE_TIME" --no-requeue --job-name="${job:0:60}-e$e" \
             "$here/run.sbatch" python -m preventing_collapse.probe "$PROBE_CONFIG" \
             --checkpoint "$f" ${flag[@]+"${flag[@]}"} "$tags"
     done
@@ -214,9 +219,9 @@ submit_probes() {
 
 case $sub in
     list)
-        printf '%-15s %-8s %-7s %-6s %s\n' id stage level coeff directions
-        while read -r id stage level coeff directions; do
-            [[ -z $id ]] || printf '%-15s %-8s %-7s %-6s %s\n' "$id" "$stage" "$level" "$coeff" "$directions"
+        printf '%-15s %-8s %-7s %-6s %-11s %s\n' id stage level coeff directions target_std
+        while read -r id stage level coeff directions target; do
+            [[ -z $id ]] || printf '%-15s %-8s %-7s %-6s %-11s %s\n' "$id" "$stage" "$level" "$coeff" "$directions" "$target"
         done <<<"$EXPERIMENTS"
         ;;
     smoke)

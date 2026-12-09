@@ -78,11 +78,14 @@ def test_screen_2a_is_the_reference_and_the_three_levels(tmp_path):
 @pytest.mark.parametrize("short, level", [("tok", "tokens"), ("pool", "pooled"), ("both", "both")])
 def test_stage_2b_ids_for_every_level(tmp_path, short, level):
     ids = [f"{short}-l1", f"{short}-l100", f"{short}-axes-l10"]
+    if short != "tok":
+        ids.append(f"{short}-t03-l10")                                     # a lower floor for the pooled level
     cmds = dry(tmp_path, "screen", *ids)
-    assert cmds == dry(tmp_path, "screen", f"2b-{short}")                  # the stage name expands to the same three
+    assert cmds == dry(tmp_path, "screen", f"2b-{short}")                  # the stage name expands to the same ids
     got = [(overrides(c)["train.svreg.level"], overrides(c)["train.svreg.coeff"], overrides(c)["train.svreg.directions"]) for c in cmds]
-    assert got == [(level, "1", "random"), (level, "100", "random"), (level, "10", "axes")]
+    assert got == [(level, "1", "random"), (level, "100", "random"), (level, "10", "axes"), (level, "10", "random")][:len(ids)]
     assert [overrides(c)["train.run_name"] for c in cmds] == [f"tester-svreg-{i}-6ep-s0" for i in ids]
+    assert [overrides(c).get("train.svreg.target_std") for c in cmds] == [None, None, None, "0.3"][:len(ids)]
 
 
 def test_unknown_id_submits_nothing(tmp_path):
@@ -99,7 +102,8 @@ def test_list_shows_every_experiment(tmp_path):
     r = launch(tmp_path, "list")
     assert r.returncode == 0, r.stderr
     ids = [line.split()[0] for line in r.stdout.splitlines()[1:]]
-    assert len(ids) == 13 and ids[:4] == ["vicreg", "tok-l10", "pool-l10", "both-l10"] and len(set(ids)) == 13
+    assert len(ids) == 15 and ids[:4] == ["vicreg", "tok-l10", "pool-l10", "both-l10"] and len(set(ids)) == 15
+    assert {"pool-t03-l10", "both-t03-l10"} <= set(ids) and "tok-t03-l10" not in ids
 
 
 # --- smoke, full -----------------------------------------------------------------------------------
@@ -201,6 +205,7 @@ def test_probe_defaults_to_the_last_saved_epoch_in_development_mode(tmp_path):
     assert cmd[i + 1:] == ["python", "-m", "preventing_collapse.probe", VICREG_CFG, "--checkpoint", str(d / "ConvEncoder_5.pth"),
                            "wandb.tags=[probe,svreg]"]
     assert "--job-name=pc-probe-svreg-pool-l10-6ep-s0-e5" in cmd and "--time=2:00:00" in cmd
+    assert "--no-requeue" in cmd[:i]                                   # a requeued probe would start over
 
 
 def test_probe_epochs_of_a_continued_run_are_found_in_all_its_directories(tmp_path):
@@ -244,6 +249,7 @@ def test_only_final_probe_touches_the_test_split_and_says_so(tmp_path):
     assert r.returncode == 0, r.stderr
     (cmd,) = [shlex.split(line) for line in r.stdout.splitlines()]
     assert cmd.count("--final") == 1 and cmd[cmd.index("--final") - 1].endswith("ConvEncoder_29.pth")
+    assert "--no-requeue" in cmd[:cmd.index("hpc/run.sbatch")]
     assert cmd[-1] == "wandb.tags=[probe,svreg,final]" and "--job-name=pc-probe-svreg-pool-l10-s0-final-e29" in cmd
     assert "WARNING" in r.stderr and "TEST split" in r.stderr and "final table" in r.stderr
 
@@ -253,7 +259,7 @@ def test_probe_job_reaches_sbatch_with_the_probe_command(tmp_path):
     r, calls = submit(tmp_path, "probe", "tester-svreg-pool-l10-6ep-s0")
     assert r.returncode == 0, r.stderr
     assert len(calls) == 1 and "--final" not in calls[0]
-    assert "--partition=c12m85-a100-1 --gres=gpu:1" in calls[0] and "--cpus-per-task=8 --mem=64G --time=2:00:00" in calls[0]
+    assert "--partition=c12m85-a100-1 --gres=gpu:1" in calls[0] and "--cpus-per-task=8 --mem=64G --time=2:00:00 --no-requeue" in calls[0]
     assert calls[0].endswith(f"hpc/run.sbatch python -m preventing_collapse.probe {VICREG_CFG} "
                              f"--checkpoint {d}/ConvEncoder_5.pth wandb.tags=[probe,svreg]")
 

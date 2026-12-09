@@ -277,8 +277,8 @@ hpc/submit_svreg.sh screen 2a
 `repr/val/ctx/std_mean` (validation token std) and `repr/val_pooled/ctx/pr` (pooled participation
 ratio), next to `repr/val_pooled/ctx/rankme`.
 
-**Early kill:** after epoch 2, if the validation token std is below 0.05 **or** the pooled
-participation ratio is below 3, cancel the run:
+**Early kill:** after epoch 2, if `repr/val/ctx/std_mean < 0.05` **or** `repr/val_pooled/ctx/pr < 3`,
+cancel the run:
 
 ```bash
 scancel <job id>          # ids: hpc/status.sh or squeue --me
@@ -302,7 +302,8 @@ hpc/sbatch.sh --cpu --time=0:10:00 --job-name=pc-table hpc/run.sbatch python scr
 ```
 
 **6. Screen 2b**, at the level picked from 2a (`2b-tok`, `2b-pool` or `2b-both`: lambda 1, lambda 100,
-coordinate-axis directions), then probe as in step 4:
+coordinate-axis directions; `2b-pool` and `2b-both` also `pool-t03-l10` / `both-t03-l10`, lambda 10 with
+`train.svreg.target_std=0.3`), then probe as in step 4:
 
 ```bash
 hpc/submit_svreg.sh screen 2b-pool
@@ -328,7 +329,9 @@ Notes:
   names: they are different experiments, each with its own cosine schedule.
 - A run that was continued has one run directory per start. `probe` looks for the encoder file in
   all of them, and stops if the same epoch exists twice (then pass the directory instead of the name).
-- GPU hours: smoke about 0.3, screen 2a about 7, 2b about 5, each full run 8-9.5.
+- Jobs requeue themselves when preempted, at most `PC_MAX_RESTARTS` times (`hpc/config.sh`, default 3);
+  after that the job stops with an error. Probe jobs are submitted with `--no-requeue`.
+- GPU hours: smoke about 0.3, screen 2a about 7, 2b about 5 (`2b-tok`) or 7 (`2b-pool`, `2b-both`), each full run 8-9.5.
 
 ## Knowing what your jobs do
 

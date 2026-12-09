@@ -20,6 +20,9 @@
 : "${PC_SBATCH_GPU:=--partition=c12m85-a100-1 --gres=gpu:1}"
 : "${PC_SBATCH_CPU:=--partition=n2c48m24}"
 : "${PC_SBATCH_INTERACTIVE:=--partition=interactive}"
+# hpc/run.sbatch jobs requeue themselves (`#SBATCH --requeue`). A job that Slurm has restarted more often
+# than this stops with an error instead of running again (e.g. an instance shut down over and over).
+: "${PC_MAX_RESTARTS:=3}"
 # Job e-mails. PC_MAIL= (set, but empty): no e-mails. (Not named MAIL: bash uses that for the local mail spool.)
 # On Cloud Bursting they did not arrive (2026-12-05): hpc/status.sh and PC_NOTIFY_URL below instead.
 : "${PC_MAIL=$USER@nyu.edu}"
@@ -60,7 +63,7 @@ PC_CACHE=$PC_SCRATCH/cache
 # dataset elsewhere). $PC_SCRATCH, /scratch/$USER (if it exists), $HOME and the clone are always visible.
 : "${PC_BIND:=}"
 export PC_REPO PC_SCRATCH PC_ENV PC_OVERLAY PC_LOGS PC_CACHE PC_BIND PC_ACCOUNT PC_MAIL PC_MAIL_TYPE PC_NOTIFY_URL
-export PC_SBATCH_GPU PC_SBATCH_CPU PC_SBATCH_INTERACTIVE PC_SIF PC_SIF_CANDIDATES
+export PC_SBATCH_GPU PC_SBATCH_CPU PC_SBATCH_INTERACTIVE PC_SIF PC_SIF_CANDIDATES PC_MAX_RESTARTS
 # (PC_APPTAINER is not exported: each node looks up its own, unless you export it yourself.)
 
 # What the code reads (README "Local setup"). They take precedence over a .env in the clone.

@@ -9,7 +9,8 @@
 # Project brief: every job requeues itself when its spot instance is preempted. A requeued job runs this
 # script again under the same job id; hpc/train.sh then continues from last.pt (but a job submitted with
 # --fresh would start a new run directory again: use --fresh only for short tests). Append to the log so
-# the requeued attempt does not overwrite the first one.
+# the requeued attempt does not overwrite the first one. The number of restarts is capped: after more than
+# PC_MAX_RESTARTS (hpc/config.sh, default 3) the job exits with an error instead of running again.
 #SBATCH --requeue
 #SBATCH --open-mode=append
 # Run any command inside the container as a batch job. Everything after the script name is the
@@ -21,7 +22,8 @@
 # CPU or GPU job is decided by hpc/sbatch.sh --cpu / --gpu (the partitions in hpc/config.sh).
 # With PC_CONTINUE_AFTER=<job id> in the environment (hpc/submit_train.sh sets it), the command runs
 # only if that job was stopped from outside (TIMEOUT, PREEMPTED, NODE_FAIL); after any other end
-# (finished, failed, cancelled) there is nothing to continue and this job exits 0 at once.
+# (finished, failed, cancelled) there is nothing to continue and this job exits 0 at once. It also exits 0
+# if that job is still running, pending or requeued after the wait: that job continues the run itself.
 # With PC_NOTIFY_URL set (hpc/config.sh), it posts a notification when the command starts and when
 # it ends (finished, failed, or stopped by Slurm), with the log's last lines.
 set -euo pipefail
@@ -35,6 +37,13 @@ echo "[run] $(date -Is) on $(hostname), job ${SLURM_JOB_ID:-none}, ${SLURM_CPUS_
 echo "[run] commit $(git -C "$PC_REPO" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$PC_REPO" diff --quiet HEAD 2>/dev/null || echo ' (with uncommitted changes)')"
 echo "[run] command: $cmd"
 
+# `#SBATCH --requeue` has no limit of its own: stop a job that keeps being restarted (preempted again and
+# again, or its instance shut down by the idle-GPU rule) instead of requeueing it forever.
+if (( ${SLURM_RESTART_COUNT:-0} > PC_MAX_RESTARTS )); then
+    echo "[run] error: job ${SLURM_JOB_ID:-?} has been restarted ${SLURM_RESTART_COUNT} times (limit PC_MAX_RESTARTS=$PC_MAX_RESTARTS): not running it again. Find out why it keeps stopping, then submit it again." >&2
+    exit 1
+fi
+
 note=""
 if [[ -n ${PC_CONTINUE_AFTER:-} ]]; then
     # The accounting database can lag the scheduler by a few seconds: wait out transitional states.
@@ -44,7 +53,16 @@ if [[ -n ${PC_CONTINUE_AFTER:-} ]]; then
             RUNNING|COMPLETING|PENDING|REQUEUED|RESIZING|SUSPENDED|STOPPED) ;;
             *) break ;;
         esac
-        (( try < 6 )) || { prev=""; break; }
+        if (( try >= 6 )); then
+            case $prev in
+                RUNNING|PENDING|REQUEUED)
+                    # Still alive (e.g. requeued after a preemption): it continues the run itself. Running
+                    # here too would resume the same run twice, in parallel.
+                    echo "[run] job $PC_CONTINUE_AFTER is still $prev: it continues its run itself, exiting"
+                    exit 0 ;;
+            esac
+            prev=""; break
+        fi
         sleep "${PC_SACCT_WAIT:-10}"
     done
     case $prev in
