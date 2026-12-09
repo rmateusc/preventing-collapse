@@ -236,5 +236,7 @@ checkpoints/
 dataset_cache/
 
 # --- local setup (scripts/setup_local.sh, scripts/launch_train.sh) ---
+.DS_Store
+.claude/
 /data/
 /logs/
