@@ -11,10 +11,17 @@ What is computed, per input-noise condition, from embeddings of the frozen encod
 (feature maps of all windows of the train / valid / test files, with their trajectory and parameters):
 
   headline   closed-form ridge and kNN regression on train-standardised features (fit on train, penalty / k
-             chosen on valid per target, reported on test), for several poolings of the feature map, with
-             95 % intervals from a bootstrap over test TRAJECTORIES
-  held-out   the same two probes on a seeded regrouping of all trajectories in which some (alpha, zeta)
-             combinations are never seen by the fit
+             chosen on valid per target, reported on the report split), for several poolings of the feature
+             map, with 95 % intervals from a bootstrap over report-split TRAJECTORIES
+  held-out   the same two probes on a seeded regrouping of the train + valid trajectories in which some
+             (alpha, zeta) combinations are never seen by the fit (test-file trajectories are never used)
+
+Report split (project brief: the test split is for the final evaluation only, never for tuning):
+  default    development mode. The test files are not evaluated. The valid files are split by trajectory,
+             within every (alpha, zeta) combination, into a half that selects the penalty / k and a half
+             that is reported (`development_view`). Use this to compare checkpoints, poolings, criteria.
+  --final    the final evaluation: selection on all valid files, reported on the test files. Run it once
+             per encoder that goes into the report, after every choice has been made.
   sgd head   upstream's head optimisation re-run on raw and on standardised features
   features   effective rank, participation ratio and per-dimension std of the probe features
   floor      the same ridge / kNN on per-channel mean and std of the RAW input clips, no encoder (cached per
@@ -204,13 +211,17 @@ def raw_statistic_features(stats):
     return torch.cat([x, torch.log(x.abs() + 1e-8), x ** 2], dim=1)
 
 
-def evaluate_probes(data, poolings, head_cfg, shuffle_seed=None, n_boot=2000, seed=0, heldout_seed=0, log=print, with_sgd=True):
+def evaluate_probes(data, poolings, head_cfg, shuffle_seed=None, n_boot=2000, seed=0, heldout_seed=0, log=print, with_sgd=True,
+                    heldout_splits=("train", "valid")):
     """All probe numbers of one input condition from stored embeddings.
 
     data: {"train" | "valid" | "test": {"maps": (N, C, H, W) or (N, D), "labels": (N, 2) standardised,
            "params": (N, 2) raw (alpha, zeta), "traj": (N,) trajectory ids}}
     head_cfg: dict(lr, weight_decay, num_epochs, batch_size, accum_steps, min_lr, pooling) of the upstream head.
     shuffle_seed: not None = control run, every fit sees permuted fit labels.
+    heldout_splits: the entries of `data` whose trajectories the held-out-combination analysis may regroup. Never
+           the test files (project brief): ("train", "valid") for real data; `development_view` data holds only
+           train and valid files, so all three of its entries may be used there.
     """
     y = {s: torch.as_tensor(d["labels"]).double() for s, d in data.items()}
     traj = {s: np.asarray(d["traj"]) for s, d in data.items()}
@@ -262,8 +273,8 @@ def evaluate_probes(data, poolings, head_cfg, shuffle_seed=None, n_boot=2000, se
         log(f"  sgd head on {name} '{primary}' features: {time.perf_counter() - t0:.1f} s")
 
     if shuffle_seed is None:
-        # held-out parameter combinations: regroup ALL trajectories (train + valid + test files)
-        splits = list(data)
+        # held-out parameter combinations: regroup the trajectories of `heldout_splits` (never the test files)
+        splits = [s for s in heldout_splits if s in data]
         all_traj = np.concatenate([traj[s] for s in splits])
         all_y = torch.cat([y[s] for s in splits])
         all_params = np.concatenate([np.asarray(data[s]["params"]) for s in splits])
@@ -290,9 +301,36 @@ def evaluate_probes(data, poolings, head_cfg, shuffle_seed=None, n_boot=2000, se
     return out
 
 
+def development_view(data, seed=0):
+    """Development-mode data: the test files dropped, the valid files split in two by trajectory.
+
+    Returns {"train": train, "valid": selection half, "test": reporting half} so that `evaluate_probes` runs
+    unchanged; the "test" entry then holds VALID-file windows. Trajectories are split within every
+    (alpha, zeta) combination (seeded order, alternating), so both halves cover the same combinations;
+    a combination with an odd number of trajectories gives its extra one to alternating halves.
+    """
+    traj = np.asarray(data["valid"]["traj"])
+    params = np.asarray(data["valid"]["params"])
+    combo_of = {}
+    for t, p in zip(traj.tolist(), params.tolist()):
+        combo_of.setdefault(t, tuple(float(v) for v in p))
+    rng = np.random.default_rng(seed)
+    ordered = sorted(combo_of, key=lambda t: (combo_of[t], t))
+    ranks = dict(zip(ordered, rng.permutation(len(ordered)).tolist()))
+    ordered.sort(key=lambda t: (combo_of[t], ranks[t]))
+    report = set(ordered[1::2])
+    in_report = np.isin(traj, list(report))
+
+    def subset(d, mask):
+        return {k: (v[mask] if hasattr(v, "__len__") and len(v) == len(mask) else v) for k, v in d.items()}
+
+    return {"train": data["train"], "valid": subset(data["valid"], ~in_report), "test": subset(data["valid"], in_report)}
+
+
 def results_rows(results):
     """Flat rows (one per evaluation x condition x pooling x method) for printing and for the wandb table."""
     rows = []
+    reported = results.get("report_split", "test")   # "test", or the reporting half of valid in development mode
 
     def add(condition, evaluation, pooling, method, test, selected=""):
         row = {"condition": condition, "evaluation": evaluation, "pooling": pooling, "method": method, "selected": str(selected)}
@@ -307,7 +345,7 @@ def results_rows(results):
         raw = res.get("raw_statistics")
         if raw:   # the floor: what input amplitudes alone give, without any encoder
             for method in ("ridge", "knn"):
-                add(condition, "test", "-", f"{method}, raw input statistics (no encoder)", raw["poolings"]["mean"][method]["test"])
+                add(condition, reported, "-", f"{method}, raw input statistics (no encoder)", raw["poolings"]["mean"][method]["test"])
             if raw.get("heldout_combinations"):
                 for method in ("ridge", "knn"):
                     add(condition, "held-out combinations", "-", f"{method}, raw input statistics (no encoder)",
@@ -315,17 +353,17 @@ def results_rows(results):
         for pooling, by_method in res["poolings"].items():
             for method in ("ridge", "knn"):
                 if method in by_method:
-                    add(condition, "test", pooling, method, by_method[method]["test"],
+                    add(condition, reported, pooling, method, by_method[method]["test"],
                         by_method[method].get("selected_lambda", by_method[method].get("selected_k")))
         for name, r in res["sgd_head"].items():
-            add(condition, "test", res["primary_pooling"], f"sgd head, {name} features", r["test"])
+            add(condition, reported, res["primary_pooling"], f"sgd head, {name} features", r["test"])
         if res.get("heldout_combinations"):
             for pooling, by_method in res["heldout_combinations"]["poolings"].items():
                 for method in ("ridge", "knn"):
                     add(condition, "held-out combinations", pooling, method, by_method[method]["test"],
                         by_method[method].get("selected_lambda", by_method[method].get("selected_k")))
     if results.get("upstream_head"):
-        add(results["upstream_head"]["condition"], "test", results["upstream_head"]["pooling"],
+        add(results["upstream_head"]["condition"], reported, results["upstream_head"]["pooling"],
             "upstream trained head (scale-confounded)", results["upstream_head"]["test"])
     return rows
 
@@ -344,8 +382,12 @@ class ProbeFinetuner(JepaFinetuner):
     job_type = "probe"  # read by BaseFinetuner.train for init_run
 
     def __init__(self, cfg, trained_model_path=None, shuffle_labels=False, noise_conditions=None,
-                 poolings=("mean", "meanstd", "grid2", "grid7"), n_boot=2000, heldout_seed=0):
+                 poolings=("mean", "meanstd", "grid2", "grid7"), n_boot=2000, heldout_seed=0, final=False):
         super().__init__(cfg, trained_model_path=trained_model_path)
+        # final=False: development mode, nothing is evaluated on the test files (see the module docstring)
+        self.final = final
+        self.report_split = "test" if final else "valid-half"
+        self.heldout_splits = ("train", "valid") if final else ("train", "valid", "test")
         self.shuffle_labels = shuffle_labels
         self.noise_conditions = [float(n) for n in (noise_conditions or [cfg.ft.get("noise_std", 0.0)])]
         self.poolings = list(poolings)
@@ -518,22 +560,28 @@ class ProbeFinetuner(JepaFinetuner):
     def evaluate_raw_statistics(self, noise_std):
         """Ridge / kNN on the raw input statistics: the floor every encoder probe has to be read against."""
         data, info = self.raw_statistics(noise_std)
+        data = self._view(data)
         channel_std = torch.as_tensor(data["train"]["stats"]).double()
         n_chan = channel_std.shape[1] // 2
         feats = {s: {"maps": raw_statistic_features(d["stats"]).float(), "labels": d["labels"], "params": d["params"], "traj": d["traj"]}
                  for s, d in data.items()}
         res = evaluate_probes(feats, ["mean"], {"pooling": "mean"}, shuffle_seed=self.seed if self.shuffle_labels else None,
-                              n_boot=self.n_boot, seed=self.seed, heldout_seed=self.heldout_seed, log=lambda m: None, with_sgd=False)
+                              n_boot=self.n_boot, seed=self.seed, heldout_seed=self.heldout_seed, log=lambda m: None, with_sgd=False,
+                              heldout_splits=self.heldout_splits)
         return {"features": "per-channel mean and std of the input clip over time and space, their log magnitude and squares",
                 "dim": int(feats["train"]["maps"].shape[1]), "cache": info,
                 "input_channel_std_mean": channel_std[:, n_chan:].mean(0).tolist(),      # mean over windows of the per-window std
                 "poolings": res["poolings"], "heldout_combinations": res["heldout_combinations"]}
 
+    def _view(self, data):
+        """All three splits in final mode; `development_view` (no test files) otherwise."""
+        return data if self.final else development_view(data, seed=0)
+
     def get_embeddings(self):
         """Called by `BaseFinetuner.train`: the arrays upstream's head is trained and validated on (first condition)."""
         noise = self.noise_conditions[0]
         self.cfg.ft.noise_std = noise
-        data = self.embed_condition(noise)
+        data = self._view(self.embed_condition(noise))
         self._data[condition_name(noise)] = data
 
         # from here on the run must not depend on whether the embeddings were computed or read back
@@ -555,6 +603,8 @@ class ProbeFinetuner(JepaFinetuner):
             "pretrain": provenance,
             "noise_conditions": self.noise_conditions,
             "poolings": self.poolings,
+            "final": self.final,
+            "report_split": self.report_split,
             "embedding_cache": dict(self._caches),
             "map_shape": list(data["train"]["maps"].shape[1:]),
             "num_examples": {k: int(len(v[0])) for k, v in self._splits.items()},
@@ -619,6 +669,7 @@ class ProbeFinetuner(JepaFinetuner):
                 "test": PE.summarize(self._predict(test_x), test_y, test_traj, TARGETS, self.n_boot, self.seed),
             },
             "baseline_train_mean": {}, "conditions": {},
+            "report_split": self.report_split,   # in development mode the "test" entries hold the valid reporting half
         }
         mean_pred = torch.as_tensor(self._splits["train"][1]).double().mean(0, keepdim=True)
         for split, (x, y) in self._splits.items():
@@ -630,12 +681,12 @@ class ProbeFinetuner(JepaFinetuner):
         for noise in self.noise_conditions:
             name = condition_name(noise)
             if name not in self._data:
-                self._data[name] = self.embed_condition(noise)
+                self._data[name] = self._view(self.embed_condition(noise))
             print(f"evaluating condition '{name}' (input noise std {noise:g})", flush=True)
             t0 = time.perf_counter()
             res = evaluate_probes(self._data[name], self.poolings, head_cfg, shuffle_seed=self.seed if self.shuffle_labels else None,
                                   n_boot=self.n_boot, seed=self.seed, heldout_seed=self.heldout_seed,
-                                  log=lambda m: print(m, flush=True))
+                                  log=lambda m: print(m, flush=True), heldout_splits=self.heldout_splits)
             res["raw_statistics"] = self.evaluate_raw_statistics(noise)
             res["noise_std"], res["seconds"] = noise, time.perf_counter() - t0
             results["conditions"][name] = res
@@ -654,7 +705,7 @@ class ProbeFinetuner(JepaFinetuner):
             import wandb
             summary = {"probe_seconds": results["seconds_total"]}
             for r in rows:
-                prefix = f"{'heldout' if r['evaluation'] != 'test' else 'headline'}/{r['condition']}/{r['pooling']}/{r['method'].split(',')[0].split(' (')[0].replace(' ', '_')}"
+                prefix = f"{'heldout' if r['evaluation'] == 'held-out combinations' else 'headline'}/{r['condition']}/{r['pooling']}/{r['method'].split(',')[0].split(' (')[0].replace(' ', '_')}"
                 if r["method"].startswith("sgd head"):
                     prefix += "_" + r["method"].split(", ")[1].split(" ")[0]
                 if "raw input statistics" in r["method"]:
@@ -675,15 +726,15 @@ class ProbeFinetuner(JepaFinetuner):
             self.tracker.update_config({"probe": self.probe_info})
 
         who = "random init" if self.trained_model_path is None else repo_relative(self.trained_model_path)
-        print(f"\nprobe results ({who}{', SHUFFLED LABELS' if self.shuffle_labels else ''}); R2 on the test split, 95 % interval from a "
-              f"bootstrap over {results['upstream_head']['test']['n_trajectories']} test trajectories", flush=True)
+        print(f"\nprobe results ({who}{', SHUFFLED LABELS' if self.shuffle_labels else ''}); R2 on the {self.report_split} split, 95 % interval from a "
+              f"bootstrap over {results['upstream_head']['test']['n_trajectories']} {self.report_split} trajectories", flush=True)
         print(format_rows(rows), flush=True)
         for cname, res in results["conditions"].items():
             fs = res["features"]["train"]
             print(f"features [{cname}, '{res['primary_pooling']}', train]: erank {fs['erank']:.2f} of {fs['dim']}, participation ratio {fs['pr']:.2f}, "
                   f"std mean {fs['std_mean']:.4g} min {fs['std_min']:.4g}, median |mean|/std {fs['abs_mean_over_std_median']:.2f}", flush=True)
         base = results["baseline_train_mean"]["test"]
-        print(f"predict-the-training-mean baseline, test: mse_norm {base['mse_norm']:.4f} (R2 {base['alpha/r2']:+.4f} / {base['zeta/r2']:+.4f})", flush=True)
+        print(f"predict-the-training-mean baseline, {self.report_split}: mse_norm {base['mse_norm']:.4f} (R2 {base['alpha/r2']:+.4f} / {base['zeta/r2']:+.4f})", flush=True)
         print(f"written to {repo_relative(out_dir / 'probe_results.json')}  ({results['seconds_total']:.0f} s)", flush=True)
 
 
@@ -776,6 +827,9 @@ def build_parser():
     parser.add_argument("--heldout-seed", type=int, default=0, help="seed of the held-out-combination split")
     parser.add_argument("--name", type=str, default=None, help="run name (default: derived from head and checkpoint)")
     parser.add_argument("--dry_run", action="store_true", help="upstream flag: no wandb")
+    parser.add_argument("--final", action="store_true",
+                        help="final evaluation on the TEST files (project brief: only once, after all choices). "
+                             "Default: development mode, reported on a held-back half of the valid files")
     parser.add_argument("--raw-baseline-only", action="store_true",
                         help="only compute the no-encoder baseline (ridge / kNN on raw input statistics) for the --noise "
                              "conditions, print it and write <out_path>/raw-statistics-baseline_<date>/raw_statistics.json; no wandb run")
@@ -803,7 +857,7 @@ def main():
             pretrain_noise = ((yaml.safe_load(saved.read_text()) or {}).get("train") or {}).get("noise_std") if saved.is_file() else None
             if pretrain_noise is not None and float(pretrain_noise) not in noise:
                 noise.append(float(pretrain_noise))
-    cfg.ft.run_name = args.name or default_run_name(cfg, args.checkpoint, args.shuffle_labels)
+    cfg.ft.run_name = args.name or default_run_name(cfg, args.checkpoint, args.shuffle_labels) + ("-final" if args.final else "")
 
     try:
         check_writable(cfg.out_path)
@@ -829,14 +883,16 @@ def main():
     start_guard_watchdog()
 
     finetuner = ProbeFinetuner(cfg, trained_model_path=args.checkpoint, shuffle_labels=args.shuffle_labels, noise_conditions=noise,
-                               poolings=args.poolings, n_boot=args.n_boot, heldout_seed=args.heldout_seed)
+                               poolings=args.poolings, n_boot=args.n_boot, heldout_seed=args.heldout_seed, final=args.final)
+    print(f"report split: {finetuner.report_split}" + (" (FINAL evaluation on the test files)" if args.final else
+          " (development mode: test files not evaluated; pass --final for the final evaluation)"), flush=True)
     if args.raw_baseline_only:
         conditions = {condition_name(n): {"raw_statistics": finetuner.evaluate_raw_statistics(n), "poolings": {}, "sgd_head": {},
                                           "primary_pooling": "-", "noise_std": n} for n in noise}
-        rows = results_rows({"conditions": conditions, "upstream_head": None})
+        rows = results_rows({"conditions": conditions, "upstream_head": None, "report_split": finetuner.report_split})
         out_dir = Path(cfg.out_path) / f"raw-statistics-baseline_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
         out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "raw_statistics.json").write_text(json.dumps({"conditions": conditions, "table": rows, "seed": cfg.seed}, indent=1, default=str))
+        (out_dir / "raw_statistics.json").write_text(json.dumps({"conditions": conditions, "table": rows, "seed": cfg.seed, "report_split": finetuner.report_split}, indent=1, default=str))
         print(format_rows(rows), flush=True)
         for name, c in conditions.items():
             print(f"input per-channel std [{name}] (mean over training windows): {[round(v, 3) for v in c['raw_statistics']['input_channel_std_mean']]}", flush=True)
