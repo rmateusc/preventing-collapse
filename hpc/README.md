@@ -44,6 +44,7 @@ Consequences for these scripts:
 | `download_data.sh` | CPU job | downloads `active_matter` from Hugging Face to scratch |
 | `train.sh` | GPU job | continues this run's newest checkpoint, starts it if there is none, exits if it is finished |
 | `submit_train.sh` | your terminal | submits a training job, plus optional continuation jobs |
+| `submit_svreg.sh` | your terminal | the SVReg experiments of issue #4: smoke, screens, full runs, probes (see "SVReg experiments") |
 | `shell.sh` | your terminal | interactive shell in the container on a new node (CPU, or `--gpu`) |
 | `status.sh` | your terminal | everything at once: queue, how recent jobs ended, progress, GPU use now, checkpoints, GPU hours |
 | `notify.sh` | your terminal | sends a test push notification (`PC_NOTIFY_URL`) |
@@ -243,6 +244,91 @@ Arguments are the same as for `scripts/launch_probe.sh` (main README, "Probing")
 
 Scratch is not backed up. Download small result files (`probe_results.json`, `config.yaml`) with
 OnDemand's Files app, or commit them into the clone. Keep checkpoints on scratch.
+
+## SVReg experiments (issue #4)
+
+`hpc/submit_svreg.sh` fixes the overrides, run names, tags and time limits of every run in the plan.
+`--dry-run` before a subcommand prints the commands without submitting; `list` shows the experiment ids.
+In an Open OnDemand terminal:
+
+```bash
+cd ~/preventing-collapse
+git fetch && git checkout svreg && git pull
+hpc/submit_svreg.sh --dry-run screen 2a     # look before you submit
+```
+
+**1. Smoke** (3 jobs, 200 steps each: SVReg on tokens / pooled / both; 30 min limit each):
+
+```bash
+hpc/submit_svreg.sh smoke
+hpc/status.sh
+```
+
+Go on once all three logs end with `[run] ... exit status 0`.
+
+**2. Screen 2a** (4 jobs, 6 epochs each, about 1.7 h per job: VICReg reference, SVReg tokens / pooled / both at lambda 10):
+
+```bash
+hpc/submit_svreg.sh screen 2a
+```
+
+**3. Watch.** `hpc/status.sh` for the queue, progress bars and GPU use. In wandb (project
+`preventing-collapse/experiment`, filter by tag `svreg`), after each epoch's validation:
+`repr/val/ctx/std_mean` (validation token std) and `repr/val_pooled/ctx/pr` (pooled participation
+ratio), next to `repr/val_pooled/ctx/rankme`.
+
+**Early kill:** after epoch 2, if the validation token std is below 0.05 **or** the pooled
+participation ratio is below 3, cancel the run:
+
+```bash
+scancel <job id>          # ids: hpc/status.sh or squeue --me
+```
+
+**4. Probe** every screen that finished (validation files only; default: the last saved epoch):
+
+```bash
+hpc/submit_svreg.sh probe $USER-svreg-pool-l10-6ep-s0
+hpc/submit_svreg.sh probe $USER-vicreg-6ep-s0
+hpc/submit_svreg.sh probe $USER-svreg-pool-l10-6ep-s0 1 3 5    # chosen epochs, one job each
+```
+
+The run name is the `train.run_name` the screen printed when it was submitted. Encoders are saved
+after every second epoch, numbered from 0: a 6-epoch run has `ConvEncoder_{1,3,5}.pth`.
+
+**5. Results table** (any machine with the environment and a wandb login; on the cluster as a CPU job):
+
+```bash
+hpc/sbatch.sh --cpu --time=0:10:00 --job-name=pc-table hpc/run.sbatch python scripts/svreg_results.py
+```
+
+**6. Screen 2b**, at the level picked from 2a (`2b-tok`, `2b-pool` or `2b-both`: lambda 1, lambda 100,
+coordinate-axis directions), then probe as in step 4:
+
+```bash
+hpc/submit_svreg.sh screen 2b-pool
+```
+
+**7. Full runs** (30 epochs, 11 h limit, two continuation jobs queued behind each):
+
+```bash
+hpc/submit_svreg.sh full pool-l10 0 1 2       # one id, then the seeds
+hpc/submit_svreg.sh probe $USER-svreg-pool-l10-s0
+```
+
+To cancel a full run, `scancel` its continuation jobs too (the submit line lists all ids).
+
+**8. Final table only:** `hpc/submit_svreg.sh final-probe <run name>` evaluates on the **test**
+split. Run it once per encoder that goes into the report, after every choice has been made.
+
+Notes:
+- Screen and full runs are submitted without `--fresh`: a preempted job is requeued and continues
+  from `last.pt`, and typing the same command again continues or, for a finished run, does nothing.
+  The smoke runs use `--fresh` (a new run directory each time).
+- A 6-epoch screen (`...-6ep-s0`) and a 30-epoch run (`...-s<seed>`) of one id have different run
+  names: they are different experiments, each with its own cosine schedule.
+- A run that was continued has one run directory per start. `probe` looks for the encoder file in
+  all of them, and stops if the same epoch exists twice (then pass the directory instead of the name).
+- GPU hours: smoke about 0.3, screen 2a about 7, 2b about 5, each full run 8-9.5.
 
 ## Knowing what your jobs do
 

@@ -29,7 +29,9 @@ Metrics added to the rows `Trainer` logs every `report_every` steps / after each
   train/grad_norm, train/grad_norm_max        L2 norm of the accumulated gradient at optimizer.step()
   perf/step_time_s, perf/data_time_s, perf/compute_time_s, perf/data_frac,
   perf/steps_per_s, perf/samples_per_s        wall-clock means over the steps since the last report
-  repr/train/{ctx,tgt,pred}/...               embedding statistics of the reported batch (JEPA pretraining)
+  repr/train/{ctx,tgt,pred}/...               embedding statistics of the reported batch (JEPA pretraining):
+                                              std_mean, std_min, erank, pr, rankme, rankme_centered,
+                                              corr_offdiag_abs (see repr_metrics.py)
   repr/val/{ctx,tgt,pred}/...                 same, pooled over all tokens of the validation pass
   repr/val_pooled/{ctx,tgt,pred}/...          one spatially averaged vector per validation sample
   val/time_s
@@ -349,10 +351,7 @@ class EmbeddingProbe:
             out["val/time_s"] = time.perf_counter() - self.val_t0
         for prefix, store in (("repr/val", self.val_tokens), ("repr/val_pooled", self.val_pooled)):
             for name, moments in store.items():
-                cov = moments.covariance()
-                if cov is None:
-                    continue
-                for k, v in repr_metrics.covariance_stats(cov).items():
+                for k, v in moments.stats().items():   # {} with fewer than 2 rows; includes rankme
                     out[f"{prefix}/{name}/{k}"] = v
         self.val_tokens, self.val_pooled, self.val_t0 = {}, {}, None
         return out
