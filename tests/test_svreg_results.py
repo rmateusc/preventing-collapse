@@ -137,32 +137,59 @@ def test_spearman():
     assert SR.spearman([np.exp(v) for v in x], y) == pytest.approx(SR.spearman(x, y))
 
 
-def screens(n):
+def screens(n, epochs=6, tag="6ep-"):
     out = []
     for i in range(n):
-        name = f"u-svreg-pool-l{i}-6ep-s0"
-        out += [pretrain(f"r{i}", name, coeff=float(i), rankme=10.0 + i, rankme_centered=5.0 + i),
-                probe(f"p{i}", name, ridge=(1.0 - 0.1 * i, 1.0 - 0.1 * i), knn=(0.1 * i, 0.1 * i))]
+        name = f"u-svreg-pool-l{i}-{tag}s0"
+        out += [pretrain(f"r{tag}{i}", name, coeff=float(i), epochs=epochs, rankme=10.0 - i, rankme_centered=5.0 + i),
+                probe(f"p{tag}{i}", name, epoch=epochs - 1, ridge=(1.0 - 0.1 * i, 1.0 - 0.1 * i), knn=(0.1 * i, 0.1 * i))]
     return out
 
 
 def test_correlation_over_svreg_rows_with_n_and_small_n_note():
     reference = [pretrain("v", "u-vicreg-6ep-s0", loss=None, rankme=1.0), probe("pv", "u-vicreg-6ep-s0", ridge=(0.01, 0.01))]
-    rows, _ = SR.build_table(screens(4) + reference + [pretrain("x", "u-svreg-tok-l10-6ep-s0", level="tokens", rankme=99.0)])
+    rows, _ = SR.build_table(screens(4) + reference + [pretrain("x", "u-svreg-tok-l10-6ep-s0", level="tokens", rankme_centered=99.0)])
     cors = {(c["x"], c["y"]): c for c in SR.correlations(rows)}
-    assert set(cors) == {("rankme", "ridge_mean"), ("rankme", "knn_mean"), ("rankme_c", "ridge_mean"), ("rankme_c", "knn_mean")}
-    assert all(c["n"] == 4 for c in cors.values())                   # not the VICReg row, not the unprobed run
-    assert cors[("rankme", "ridge_mean")]["rho"] == pytest.approx(-1.0) and cors[("rankme_c", "knn_mean")]["rho"] == pytest.approx(1.0)
+    assert set(cors) == {("rankme_c", "ridge_mean"), ("rankme_c", "knn_mean")}       # the centred RankMe only
+    assert all(c["n"] == 4 and c["num_epochs"] == 6 for c in cors.values())          # not the VICReg row, not the unprobed run
+    assert cors[("rankme_c", "ridge_mean")]["rho"] == pytest.approx(-1.0) and cors[("rankme_c", "knn_mean")]["rho"] == pytest.approx(1.0)
     text = SR.format_correlations(rows)
-    assert "n = 4" in text and "not meaningful" in text and "1 row(s) of other methods" in text
+    assert "n = 4" in text and "not meaningful" in text and "1 row(s) of other methods" in text and "left out" not in text
+    assert "rankme" in SR.COLUMNS and "rankme_c" in SR.COLUMNS and "probe_ep" in SR.COLUMNS   # the table still shows both
 
     rows, _ = SR.build_table(screens(5))
     text = SR.format_correlations(rows)
     assert "n = 5" in text and "not meaningful" not in text and "other methods" not in text
 
-    rows, _ = SR.build_table([pretrain("only", "u-svreg-pool-l10-6ep-s0", rankme=3.0)])
+    rows, _ = SR.build_table([pretrain("only", "u-svreg-pool-l10-6ep-s0", rankme_centered=3.0)])
     text = SR.format_correlations(rows)
     assert "rho = undefined   n = 0" in text and "not meaningful" in text
+
+
+def test_correlation_never_pools_runs_of_different_length():
+    rows, _ = SR.build_table(screens(5) + screens(3, epochs=30, tag=""))
+    cors = SR.correlations(rows)
+    assert [(c["num_epochs"], c["y"], c["n"]) for c in cors] == [(6, "ridge_mean", 5), (6, "knn_mean", 5), (30, "ridge_mean", 3), (30, "knn_mean", 3)]
+    text = SR.format_correlations(rows)
+    assert "  6 epochs  rankme_c" in text and " 30 epochs  rankme_c" in text and "n = 5" in text and "n = 3" in text
+
+
+def test_correlation_leaves_out_unfinished_runs_and_probes_of_an_earlier_epoch():
+    """The table's diagnostics are those of the last validation pass: only a probe of that epoch matches them."""
+    early = "u-svreg-pool-l7-6ep-s0"
+    unfinished = "u-svreg-pool-l8-6ep-s0"
+    runs = screens(5) + [pretrain("e", early, coeff=7.0, rankme_centered=99.0), probe("pe", early, epoch=3, ridge=(9.0, 9.0)),
+                         pretrain("u", unfinished, coeff=8.0, done=4, rankme_centered=98.0), probe("pu", unfinished, epoch=3, ridge=(8.0, 8.0))]
+    rows, _ = SR.build_table(runs)
+    assert by_run(rows)[early]["probe_ep"] == 3 and by_run(rows)[early]["val_epoch"] == 5 and by_run(rows)[early]["num_epochs"] == 6
+    assert not SR.comparable(by_run(rows)[early]) and not SR.comparable(by_run(rows)[unfinished])
+    cors = SR.correlations(rows)
+    assert all(c["n"] == 5 for c in cors) and cors[0]["rho"] == pytest.approx(-1.0)      # the two rows would break the perfect order
+    text = SR.format_correlations(rows)
+    assert f"2 SVReg row(s) left out, not finished or not probed at the last epoch: {early}, {unfinished}" in text
+
+    rows, _ = SR.build_table([pretrain("u", unfinished, done=4)])
+    assert "no finished SVReg run to correlate" in SR.format_correlations(rows)
 
 
 def test_csv_goes_to_an_ignored_place_by_default(tmp_path):
@@ -173,7 +200,7 @@ def test_csv_goes_to_an_ignored_place_by_default(tmp_path):
     with open(path) as f:
         read = list(csv.DictReader(f))
     assert len(read) == 2 and list(read[0]) == SR.CSV_COLUMNS
-    assert read[1]["probe_id"] == "p1" and float(read[1]["ridge_alpha_r2"]) == pytest.approx(0.1) and read[0]["tags"] == "screen svreg"
+    assert read[1]["probe_id"] == "p6ep-1" and float(read[1]["ridge_alpha_r2"]) == pytest.approx(0.1) and read[0]["tags"] == "screen svreg"
 
 
 # ---- the key names are the ones the code writes, not guesses ----

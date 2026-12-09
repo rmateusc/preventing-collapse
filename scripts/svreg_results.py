@@ -17,10 +17,15 @@ one group, the newest one that has a value supplies it). Runs tagged `smoke` are
   ridge / knn   headline/<condition>/<pooling>/{ridge,knn}/{alpha,zeta}_mse_norm of the development-mode
                 probe run of the same group (MSE of the standardised target on the reporting half of the
                 validation files; never the test split). With several probed epochs: the latest epoch.
+  probe_ep      epoch of the probed encoder (ConvEncoder_<epoch>.pth). The diagnostics are those of the run's
+                last validation pass (epoch `epochs` - 1), so they describe the probed encoder only when
+                the two are equal.
 
-Then the Spearman rank correlation between the pooled RankMe and the probe MSE (mean over alpha and zeta)
-across the SVReg rows that have both. RankMe is only claimed to rank runs within one method (Garrido et al.
-2022), so rows of other methods (the VICReg reference, --also) are shown but not correlated.
+Then the Spearman rank correlation between the centred pooled RankMe (rankme_c; the uncentred one is
+dominated by the mean vector) and the probe MSE (mean over alpha and zeta), separately for each
+train.num_epochs (runs of different length are not pooled), across the SVReg rows that are finished, have
+both values and were probed at their last epoch. RankMe is only claimed to rank runs within one method
+(Garrido et al. 2022), so rows of other methods (the VICReg reference, --also) are shown but not correlated.
 
 Entity / project: WANDB_ENTITY / WANDB_PROJECT, else the defaults of preventing_collapse/tracking.py.
 """
@@ -42,7 +47,7 @@ MIN_N = 5                                             # below this a rank correl
 COLUMNS = ["run", "method", "level", "coeff", "directions", "seed", "epochs", "val_repr", "tok_std", "rankme",
            "rankme_c", "erank", "pr", "probe_ep", "ridge_alpha", "ridge_zeta", "knn_alpha", "knn_zeta"]
 CSV_COLUMNS = COLUMNS + ["ridge_mean", "knn_mean", "ridge_alpha_r2", "ridge_zeta_r2", "knn_alpha_r2", "knn_zeta_r2",
-                         "group", "pretrain_ids", "probe_id", "state", "tags"]
+                         "num_epochs", "val_epoch", "group", "pretrain_ids", "probe_id", "state", "tags"]
 
 
 def pretrain_keys(embedding="ctx"):
@@ -131,8 +136,8 @@ def build_table(runs, also=(), condition="clean", pooling="mean", embedding="ctx
                    pretrain_ids=" ".join(r["id"] for r in pretrain), state=pretrain[-1]["state"], tags=" ".join(tags))
         for column, key in pre_keys.items():                      # newest wandb run of the group that has it
             row[column] = next((v for v in (_number(r["summary"].get(key)) for r in reversed(pretrain)) if v is not None), None)
-        done = row.pop("val_epoch")
-        total = _get(cfg, "train", "num_epochs")
+        done = row["val_epoch"] = None if row["val_epoch"] is None else int(row["val_epoch"])   # epoch of the diagnostics
+        total = row["num_epochs"] = _get(cfg, "train", "num_epochs")
         row["epochs"] = f"{'?' if done is None else int(done) + 1}/{'?' if total is None else total}"
 
         probes = [r for r in members if is_development_probe(r)]
@@ -184,15 +189,24 @@ def spearman(xs, ys):
     return sum((a - mx) * (b - my) for a, b in zip(rx, ry)) / math.sqrt(sxx * syy)
 
 
+def comparable(row):
+    """An SVReg run whose row pairs like with like: all epochs done and probed at its last epoch, the one the
+    diagnostics (last validation pass) were computed at."""
+    return (row["method"] == "svreg" and row["num_epochs"] is not None and row["val_epoch"] == row["num_epochs"] - 1
+            and (row["probe_id"] is None or row["probe_ep"] == row["val_epoch"]))
+
+
 def correlations(rows):
-    """Spearman of pooled RankMe (both variants) against the probe MSE (ridge, kNN; mean of alpha and zeta),
-    over the SVReg rows that have both values. A negative value = higher RankMe goes with lower MSE."""
+    """Spearman of the centred pooled RankMe against the probe MSE (ridge, kNN; mean of alpha and zeta), one
+    result per train.num_epochs: over the `comparable` rows of that length that have both values. Runs of
+    different length are never pooled. A negative value = higher RankMe goes with lower MSE."""
     out = []
-    svreg = [r for r in rows if r["method"] == "svreg"]
-    for rank_col in ("rankme", "rankme_c"):
+    svreg = [r for r in rows if comparable(r)]
+    for num_epochs in sorted({r["num_epochs"] for r in svreg}):
+        group = [r for r in svreg if r["num_epochs"] == num_epochs]
         for probe_col in ("ridge_mean", "knn_mean"):
-            pairs = [(r[rank_col], r[probe_col]) for r in svreg if r[rank_col] is not None and r[probe_col] is not None]
-            out.append({"x": rank_col, "y": probe_col, "n": len(pairs),
+            pairs = [(r["rankme_c"], r[probe_col]) for r in group if r["rankme_c"] is not None and r[probe_col] is not None]
+            out.append({"num_epochs": num_epochs, "x": "rankme_c", "y": probe_col, "n": len(pairs),
                         "rho": spearman([p[0] for p in pairs], [p[1] for p in pairs])})
     return out
 
@@ -214,14 +228,20 @@ def format_table(rows, columns=COLUMNS):
 
 
 def format_correlations(rows):
-    lines = ["Spearman rank correlation, pooled RankMe vs probe MSE (mean of alpha and zeta), SVReg rows only:"]
+    lines = ["Spearman rank correlation, centred pooled RankMe vs probe MSE (mean of alpha and zeta), SVReg rows only,",
+             "per train.num_epochs (finished runs probed at their last epoch):"]
     results = correlations(rows)
     for c in results:
         rho = "undefined" if c["rho"] is None else f"{c['rho']:+.3f}"
-        lines.append(f"  {c['x']:9s} vs {c['y']:10s}  rho = {rho}   n = {c['n']}")
+        lines.append(f"  {c['num_epochs']:>3} epochs  {c['x']:9s} vs {c['y']:10s}  rho = {rho}   n = {c['n']}")
+    if not results:
+        lines.append("  no finished SVReg run to correlate")
     if any(c["n"] < MIN_N for c in results):
         lines.append(f"  NOTE: n < {MIN_N}: a rank correlation over so few runs is not meaningful (with n = 4 only "
                      "rho = +-1 would even reach p = 0.08). Do not read a trend into it.")
+    excluded = [r["run"] for r in rows if r["method"] == "svreg" and not comparable(r)]
+    if excluded:
+        lines.append(f"  ({len(excluded)} SVReg row(s) left out, not finished or not probed at the last epoch: {', '.join(excluded)}.)")
     skipped = sum(1 for r in rows if r["method"] != "svreg")
     if skipped:
         lines.append(f"  ({skipped} row(s) of other methods are not part of the correlation.)")
