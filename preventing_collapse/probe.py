@@ -23,7 +23,7 @@ Report split (project brief: the test split is for the final evaluation only, ne
   --final    the final evaluation: selection on all valid files, reported on the test files. Run it once
              per encoder that goes into the report, after every choice has been made.
   sgd head   upstream's head optimisation re-run on raw and on standardised features
-  features   effective rank, participation ratio and per-dimension std of the probe features
+  features   effective rank, participation ratio, RankMe and per-dimension std of the probe features
   floor      the same ridge / kNN on per-channel mean and std of the RAW input clips, no encoder (cached per
              dataset and noise condition; `--raw-baseline-only` computes just this)
   upstream   `JepaFinetuner`'s own trained head (first condition only), for fidelity with the upstream
@@ -337,6 +337,7 @@ def results_rows(results):
         for name in list(TARGETS) + ["mean"]:
             row[f"{name}_r2"] = test[name]["r2"]
             row[f"{name}_ci_low"], row[f"{name}_ci_high"] = test[name]["ci95"]
+            row[f"{name}_mse_norm"] = test[name].get("mse_norm")   # MSE of the standardised target ("mean": of both)
         row["mse_norm"] = test["mse_norm"]
         row["n_trajectories"] = test["n_trajectories"]
         rows.append(row)
@@ -366,6 +367,30 @@ def results_rows(results):
         add(results["upstream_head"]["condition"], reported, results["upstream_head"]["pooling"],
             "upstream trained head (scale-confounded)", results["upstream_head"]["test"])
     return rows
+
+
+def summary_key_prefix(row):
+    """wandb summary prefix of one `results_rows` row: <headline|heldout>/<condition>/<pooling>/<method>."""
+    prefix = f"{'heldout' if row['evaluation'] == 'held-out combinations' else 'headline'}/{row['condition']}/{row['pooling']}/{row['method'].split(',')[0].split(' (')[0].replace(' ', '_')}"
+    if row["method"].startswith("sgd head"):
+        prefix += "_" + row["method"].split(", ")[1].split(" ")[0]
+    if "raw input statistics" in row["method"]:
+        prefix = prefix.replace("/-/", "/raw_statistics/")
+    return prefix
+
+
+def rows_summary(rows):
+    """The probe scores of the wandb run summary: per row and target (alpha, zeta, mean) the R2 with its interval
+    and the normalised MSE, e.g. `headline/clean/mean/ridge/alpha_mse_norm`. scripts/svreg_results.py reads these."""
+    summary = {}
+    for r in rows:
+        prefix = summary_key_prefix(r)
+        for t in list(TARGETS) + ["mean"]:
+            summary[f"{prefix}/{t}_r2"] = r[f"{t}_r2"]
+            summary[f"{prefix}/{t}_r2_ci_low"], summary[f"{prefix}/{t}_r2_ci_high"] = r[f"{t}_ci_low"], r[f"{t}_ci_high"]
+            if r.get(f"{t}_mse_norm") is not None:
+                summary[f"{prefix}/{t}_mse_norm"] = r[f"{t}_mse_norm"]
+    return summary
 
 
 def format_rows(rows):
@@ -703,16 +728,7 @@ class ProbeFinetuner(JepaFinetuner):
         (out_dir / "probe_results.json").write_text(json.dumps({"probe": self.probe_info, "results": results, "table": rows}, indent=1, default=str))
         if self.tracker.active:
             import wandb
-            summary = {"probe_seconds": results["seconds_total"]}
-            for r in rows:
-                prefix = f"{'heldout' if r['evaluation'] == 'held-out combinations' else 'headline'}/{r['condition']}/{r['pooling']}/{r['method'].split(',')[0].split(' (')[0].replace(' ', '_')}"
-                if r["method"].startswith("sgd head"):
-                    prefix += "_" + r["method"].split(", ")[1].split(" ")[0]
-                if "raw input statistics" in r["method"]:
-                    prefix = prefix.replace("/-/", "/raw_statistics/")
-                for t in list(TARGETS) + ["mean"]:
-                    summary[f"{prefix}/{t}_r2"] = r[f"{t}_r2"]
-                    summary[f"{prefix}/{t}_r2_ci_low"], summary[f"{prefix}/{t}_r2_ci_high"] = r[f"{t}_ci_low"], r[f"{t}_ci_high"]
+            summary = {"probe_seconds": results["seconds_total"], **rows_summary(rows)}
             for cname, res in results["conditions"].items():
                 for split, stats in res["features"].items():
                     summary.update({f"features/{cname}/{split}/{k}": v for k, v in stats.items()})

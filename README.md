@@ -873,7 +873,8 @@ window comes from and its parameters. Everything else is computed from that cach
   choice) and, for a checkpoint, the noise level it was pretrained with (`train.noise_std` of its
   run): clean inputs are a distribution shift for an encoder trained on noisy ones.
 - **Collapse diagnostics of the probe features** (`features/<condition>/<split>/...`): effective
-  rank, participation ratio, per-dimension std (mean, min) and the median `|mean| / std`, from
+  rank, participation ratio, RankMe (`rankme`, `rankme_centered`), per-dimension std (mean, min) and the
+  median `|mean| / std`, from
   `preventing_collapse/repr_metrics.py`, so the probe score and the state of the representation
   sit in one run.
 - **No-encoder floor** (`raw_statistics`): the same ridge / kNN on the per-channel mean and standard
@@ -1112,7 +1113,7 @@ What is logged (x-axis `trainer/global_step` = training batches processed):
 | `train/loss`, `train/repr_loss`, `train/std_loss`, `train/cov_loss`, `train/{std,cov}_loss_{x,y}`, `train/lr`, `train/epoch` | every term of the objective, averaged since the last report (upstream) | every `train.report_every` steps |
 | `train/grad_norm`, `train/grad_norm_max` | L2 norm of the accumulated gradient at `optimizer.step()` | same |
 | `perf/step_time_s`, `perf/data_time_s`, `perf/compute_time_s`, `perf/data_frac`, `perf/steps_per_s`, `perf/samples_per_s` | wall-clock throughput; time waiting for the data loader vs. the rest of the step | same |
-| `repr/train/{ctx,tgt,pred}/{std_mean,std_min,erank,pr,corr_offdiag_abs}` | collapse diagnostics of the context / target embeddings and the prediction for the reported batch: per-dimension std, effective rank (exp of the entropy of the covariance spectrum), participation ratio, mean absolute off-diagonal correlation | same |
+| `repr/train/{ctx,tgt,pred}/{std_mean,std_min,erank,pr,rankme,rankme_centered,corr_offdiag_abs}` | collapse diagnostics of the context / target embeddings and the prediction for the reported batch: per-dimension std, effective rank (exp of the entropy of the covariance spectrum), participation ratio, RankMe (Garrido et al. 2022: exp of the entropy of the singular values of the embedding matrix; `rankme` uncentred as in the paper, `rankme_centered` after removing the mean), mean absolute off-diagonal correlation | same |
 | `val/*` losses, `val/time_s` | full validation pass (upstream) | every epoch |
 | `repr/val/...`, `repr/val_pooled/...` | the same diagnostics over all tokens of the validation set, and over one spatially averaged vector per sample | every epoch |
 | `sys/cpu_zone_max_c`, `sys/cpu_zone_peak_c`, `sys/cpu_zone_peak_run_c`, `sys/cuda_mem_{allocated,reserved}_gb`, `sys/cuda_max_mem_allocated_gb`, `sys/guard_paused_s_total`, `sys/guard_pauses_total` | hottest CPU thermal zone (now / peak since last report / peak of the run), torch CUDA memory, time frozen by the thermal guard | with every report |

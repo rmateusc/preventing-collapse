@@ -245,12 +245,17 @@ def paired_bootstrap_difference(sums_a, sums_b, n_boot=2000, seed=0, level=0.95)
 
 
 def summarize(pred, y, traj, target_names, n_boot=2000, seed=0):
-    """R2 with trajectory-bootstrap interval per target and for their mean, MSE in standardised units, and the sums."""
+    """R2 with trajectory-bootstrap interval per target and for their mean, MSE in standardised units (overall,
+    and per target as `<name>["mse_norm"]`; "mean" is the mean over the targets = the overall value), and the sums."""
     sums = trajectory_sums(pred, y, traj)
     boot = bootstrap_r2(sums, n_boot, seed)
     names = list(target_names) + ["mean"]
     out = {name: {"r2": boot["r2"][i], "ci95": [boot["ci_low"][i], boot["ci_high"][i]]} for i, name in enumerate(names)}
-    out["mse_norm"] = ((torch.as_tensor(pred).double() - torch.as_tensor(y).double()) ** 2).mean().item()
+    err2 = ((torch.as_tensor(pred).double() - torch.as_tensor(y).double()) ** 2).reshape(len(traj), -1)
+    out["mse_norm"] = err2.mean().item()
+    per_target = err2.mean(0).tolist()
+    for i, name in enumerate(names):
+        out[name]["mse_norm"] = per_target[i] if i < len(per_target) else out["mse_norm"]
     out["n_windows"], out["n_trajectories"] = int(len(traj)), boot["n_trajectories"]
     out["trajectory_sums"] = sums
     return out

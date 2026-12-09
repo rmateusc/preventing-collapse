@@ -6,6 +6,12 @@
 #SBATCH --mem=8G
 #SBATCH --time=01:00:00
 #SBATCH --output=/scratch/%u/preventing-collapse/logs/%x-%j.out
+# Project brief: every job requeues itself when its spot instance is preempted. A requeued job runs this
+# script again under the same job id; hpc/train.sh then continues from last.pt (but a job submitted with
+# --fresh would start a new run directory again: use --fresh only for short tests). Append to the log so
+# the requeued attempt does not overwrite the first one.
+#SBATCH --requeue
+#SBATCH --open-mode=append
 # Run any command inside the container as a batch job. Everything after the script name is the
 # command; resources go on the sbatch line (they override the defaults above).
 #
