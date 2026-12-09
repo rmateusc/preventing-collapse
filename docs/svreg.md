@@ -75,6 +75,17 @@ Each appears as `train/<name>` and `val/<name>`, averaged over the reporting win
 `svreg_std_*` is a mean over directions: it can sit at or above the floor while some directions
 are still below it (then `svreg_loss_*` is still positive).
 
+**Do not read the pooled validation values as a collapse signal.** The validation loader is not
+shuffled and its index is ordered by file, trajectory and start frame (`physics_jepa/data.py`,
+`_build_index` and `get_val_dataloader`), so a validation batch of 8 holds adjacent windows of one
+trajectory. Their pooled vectors are nearly identical: `val/svreg_loss_pooled`,
+`val/svreg_std_pooled` and the `val/loss` that includes them look collapsed even for a healthy
+encoder. Use `repr/val_pooled/*` instead (statistics over the pooled vectors of the whole
+validation set, `preventing_collapse/tracking.py`). The training loader is shuffled over all
+windows of all trajectories (`get_train_dataloader`, `shuffle=True`; with DDP a shuffling
+`DistributedSampler`), so a training batch of 8 mixes trajectories and `train/svreg_*_pooled`
+does not have this problem.
+
 ## Known limits
 
 - **Exact collapse is a stationary point.** If all rows are identical, the centered rows are zero
@@ -85,6 +96,14 @@ are still below it (then `svreg_loss_*` is still positive).
   micro-batch. The estimate is noisy, and a squared hinge of a noisy std is biased upward:
   `svreg_loss_pooled` stays positive for a representation whose true std along every direction
   equals the target, and the optimum of the batch objective lies above the nominal floor.
+  For 8 Gaussian rows: R is about 0.04 at exactly the target and about 0.005 at 1.5 times the
+  target.
+- **`target_std: 1.0` at the pooled level is a large demand.** Token-level variance is the
+  between-sample variance plus the variance within a sample; `pooled` puts the floor on the
+  between-sample part alone. Under VICReg (token std held near 1) the pooled std was about 0.08
+  (`repr/val_pooled/ctx/std_mean`, README precision table): a floor of 1.0 on the per-sample means
+  asks the between-sample variance to grow from about 1 % of the token variance to most of it.
+  `target_std` is the knob (`pool-t03-l10` / `both-t03-l10` in `hpc/submit_svreg.sh` use 0.3).
 - **Gradient accumulation does not pool statistics.** The trainer accumulates gradients over
   several micro-batches (32 with the reference config), but each call sees one micro-batch; the
   effective estimation sample is the micro-batch, not the global batch.
