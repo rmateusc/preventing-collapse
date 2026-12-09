@@ -305,9 +305,13 @@ def development_view(data, seed=0):
     """Development-mode data: the test files dropped, the valid files split in two by trajectory.
 
     Returns {"train": train, "valid": selection half, "test": reporting half} so that `evaluate_probes` runs
-    unchanged; the "test" entry then holds VALID-file windows. Trajectories are split within every
-    (alpha, zeta) combination (seeded order, alternating), so both halves cover the same combinations;
-    a combination with an odd number of trajectories gives its extra one to alternating halves.
+    unchanged; the "test" entry then holds VALID-file windows. The trajectories are ordered by (alpha, zeta)
+    combination (seeded order within a combination) and every second one of that list is reported. A
+    combination with several trajectories is therefore in both halves; one with a single trajectory is in
+    one half only, so the halves do NOT in general cover the same combinations. The active_matter valid
+    files hold 24 trajectories of 16 combinations (one file per combination, some with more than one
+    trajectory): the halves are 12 + 12 trajectories and share only the combinations that have more
+    than one trajectory; with one trajectory per combination they would share none.
     """
     traj = np.asarray(data["valid"]["traj"])
     params = np.asarray(data["valid"]["params"])

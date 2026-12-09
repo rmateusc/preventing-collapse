@@ -49,6 +49,7 @@ def make_probe(cfg, checkpoint=None, shuffle_labels=False):
     p.noise_conditions, p.poolings, p.n_boot, p.heldout_seed = [float(cfg.ft.noise_std)], ["mean", "grid2"], 200, 0
     p.encoder_sha256, p.probe_info, p._splits, p._head, p.results = None, {}, {}, None, None
     p._data, p._caches = {}, {}
+    p.final, p.report_split, p.heldout_splits = False, "valid-half", ("train", "valid", "test")   # development mode, as __init__
     return p
 
 
@@ -656,7 +657,7 @@ def test_raw_statistics_baseline_is_computed_once_per_condition_and_reads_amplit
     res = p.evaluate_raw_statistics(0.0)
     assert _FakeWindows.built == 3 and res["cache"]["hit"] is False and res["dim"] == 3 * 2 * 3      # 3 channels: mean, std; x, log, square
     ridge = res["poolings"]["mean"]["ridge"]["test"]
-    assert ridge["alpha"]["r2"] > 0.9 and ridge["zeta"]["r2"] > 0.9 and ridge["n_trajectories"] == 25
+    assert ridge["alpha"]["r2"] > 0.9 and ridge["zeta"]["r2"] > 0.9 and ridge["n_trajectories"] == 12   # development mode: the reporting half of the 25 valid trajectories
     assert len(res["input_channel_std_mean"]) == 3 and res["heldout_combinations"]["poolings"]["mean"]["ridge"]["test"]["mean"]["r2"] > 0.5
 
     other_encoder = make_probe(tiny_cfg(tmp_path))
