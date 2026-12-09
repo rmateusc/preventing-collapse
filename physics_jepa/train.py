@@ -364,6 +364,14 @@ class Trainer:
             from functools import partial
             loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices)
 
+        # [local] SVReg (preventing_collapse/svreg.py, docs/svreg.md); opt-in, other paths unchanged.
+        if self.cfg.model.get("loss") == "svreg":
+            if self.cfg.model.objective != "jepa":
+                raise ValueError("model.loss=svreg requires the jepa objective")
+            from preventing_collapse.svreg import SVRegLoss
+            loss_fn = SVRegLoss(sim_coeff=self.train_cfg.sim_coeff, seed=self.cfg.get("seed", None) or 0,
+                                **dict(self.train_cfg.svreg))
+
         if self.world_size > 1:
             for component in model_components:
                 component = DDP(component.to(self.rank), device_ids=[self.rank])

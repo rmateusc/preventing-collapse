@@ -1,0 +1,97 @@
+# SVReg
+
+Code: `preventing_collapse/svreg.py` (`SVRegLoss`). Config: `configs/train_activematter_svreg.yaml`.
+Tests: `tests/test_svreg.py`. Tracking issue: #4.
+
+## Definition
+
+Ren et al. 2026, "The Content-Geometry Tradeoff in World Models" (arXiv 2611.35007), Eq. 1:
+
+    R_SVReg(z) = E_u[ max(0, 1 - std_t(z_t . u))^2 ],   u ~ Unif(S^{r-1})
+
+A one-sided, squared floor on the standard deviation of the latent along random unit directions.
+`std_t` is taken over the estimation sample. The term is added to the JEPA prediction loss with
+weight lambda, with no stop-gradient:
+
+    loss = sim_coeff * mse(pred, target) + coeff * R
+
+Restricting `u` to the coordinate axes gives an element-wise floor, a squared form of VICReg's
+variance term (`directions: axes`).
+
+## Choices that are ours, not the paper's
+
+The paper does not state these; they are implementation decisions of this project.
+
+- **Number of directions**: 256 per call (`num_directions`), Gaussian vectors normalized to unit
+  norm, redrawn on every training call. One draw is shared by the pred and target branches and by
+  both levels.
+- **Epsilon**: `std = sqrt(var + eps)` with `eps = 1e-4`, as upstream's VICReg does. It keeps the
+  gradient finite when a projection has exactly zero variance. Consequence: the largest value of
+  the penalty is `(target_std - sqrt(eps))^2 = 0.9801`, not 1.
+- **Variance estimator**: rows centered over the estimation sample, unbiased (N - 1).
+- **What a row is** (`level`):
+  - `tokens`: every position of every sample, `(B*T*H*W, C)`. The view upstream's VICReg uses.
+  - `pooled`: the per-sample mean over `(T, H, W)`, `(B, C)`. The estimation sample is the batch.
+  - `both`: `token_weight * R_tokens + pooled_weight * R_pooled`. The weights are not renormalized.
+- **Branches** (`apply_to`): `both` averages R of the predictor output and of the target embedding;
+  `pred` / `target` use one.
+- **Validation directions**: whenever grad is disabled, the directions come from a fresh generator
+  with a fixed seed (`EVAL_SEED` in the module, independent of `seed`). Validation values are
+  therefore computed with the same directions at every epoch and in every run, and validation does
+  not advance the training direction stream.
+- **Precision**: the loss runs in float32 with autocast disabled.
+
+## Config keys (`train.svreg`)
+
+| key | default | meaning |
+| --- | --- | --- |
+| `coeff` | 10.0 | lambda, the weight of R in the total |
+| `level` | `pooled` | `tokens`, `pooled` or `both` |
+| `token_weight`, `pooled_weight` | 1.0, 1.0 | weights of the two levels, used by `level: both` only |
+| `num_directions` | 256 | random directions per call |
+| `directions` | `random` | `random`, or `axes` (the C coordinate axes; ignores `num_directions`) |
+| `target_std` | 1.0 | the floor |
+| `eps` | 1e-4 | added to the variance inside the square root |
+| `apply_to` | `both` | `both`, `target` or `pred` |
+
+Also used: `train.sim_coeff` (weight of the prediction term) and the top-level `seed` (seeds the
+direction stream; `null` is treated as 0). The loss is selected with `model.loss: svreg`.
+
+All `train.svreg.*` keys are part of the run identity in `preventing_collapse/resume.py`:
+`--resume` refuses a checkpoint written with different values.
+
+## Logged quantities
+
+Each appears as `train/<name>` and `val/<name>`, averaged over the reporting window.
+
+| name | meaning |
+| --- | --- |
+| `loss` | `sim_coeff * repr_loss + coeff * svreg_loss`; the quantity that is backpropagated |
+| `repr_loss` | unweighted `mse(pred, target)` |
+| `svreg_loss` | unweighted R: the single level's R, or the weighted sum for `level: both` |
+| `svreg_loss_tokens`, `svreg_loss_pooled` | R of one level, mean over the selected branches. Only the active levels are logged |
+| `svreg_std_tokens`, `svreg_std_pooled` | diagnostic, no gradient: the projected standard deviation (without eps) averaged over directions and branches. Compare with `target_std` |
+
+`svreg_std_*` is a mean over directions: it can sit at or above the floor while some directions
+are still below it (then `svreg_loss_*` is still positive).
+
+## Known limits
+
+- **Exact collapse is a stationary point.** If all rows are identical, the centered rows are zero
+  and the gradient of any function of the variance is zero; eps makes it 0 instead of NaN. Close
+  to collapse (projected std well below `sqrt(eps) = 0.01`) the gradient is proportional to the
+  spread itself, so the spread grows geometrically rather than at a constant rate.
+- **Pooled level: 8 rows.** With `batch_size: 8` the pooled std is estimated from 8 samples per
+  micro-batch. The estimate is noisy, and a squared hinge of a noisy std is biased upward:
+  `svreg_loss_pooled` stays positive for a representation whose true std along every direction
+  equals the target, and the optimum of the batch objective lies above the nominal floor.
+- **Gradient accumulation does not pool statistics.** The trainer accumulates gradients over
+  several micro-batches (32 with the reference config), but each call sees one micro-batch; the
+  effective estimation sample is the micro-batch, not the global batch.
+- **DDP.** Statistics are local to each rank; there is no all-reduce. Every rank seeds its
+  generator with the same `seed`, so all ranks use the same directions.
+- **Resume.** The generator state is not checkpointed. After `--resume` the direction stream
+  restarts from `seed`, so a resumed run does not see the same directions as an uninterrupted one.
+- **Random directions in high dimension.** 256 directions in 128 dimensions is a Monte Carlo
+  estimate of the expectation; a deficient subspace of low dimension contributes little to the
+  projected variance of a random direction.

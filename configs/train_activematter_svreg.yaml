@@ -1,0 +1,26 @@
+# SVReg (Ren et al. 2026, arXiv 2611.35007, Eq. 1) on the reference architecture, optimizer,
+# tracking and performance defaults of train_activematter_fall26. See docs/svreg.md.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  loss: svreg
+
+# Seeds python / numpy / torch and the SVReg direction stream.
+seed: 0
+
+train:
+  run_name: svreg
+  # Constructor arguments of preventing_collapse.svreg.SVRegLoss. Every key is part of the run
+  # identity (preventing_collapse/resume.py): changing one is a different experiment.
+  svreg:
+    coeff: 10.0            # lambda
+    level: pooled          # tokens | pooled | both
+    token_weight: 1.0      # level=both only
+    pooled_weight: 1.0     # level=both only
+    num_directions: 256    # our choice, not given in the paper
+    directions: random     # random | axes (axes = element-wise ablation, ignores num_directions)
+    target_std: 1.0
+    eps: 1.0e-4            # our choice, not given in the paper
+    apply_to: both         # both | target | pred
