@@ -364,6 +364,14 @@ class Trainer:
             from functools import partial
             loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices)
 
+        # [local] Opt-in project objective; existing default and Gaussian paths stay unchanged.
+        if self.cfg.model.get("loss") == "multilevel_spectral":
+            if self.cfg.model.objective != "jepa":
+                raise ValueError("multilevel_spectral requires JEPA")
+            from preventing_collapse.spectral import MultilevelSpectralLoss
+            loss_fn = MultilevelSpectralLoss(sim_coeff=self.train_cfg.sim_coeff,
+                                             **dict(self.train_cfg.spectral))
+
         if self.world_size > 1:
             for component in model_components:
                 component = DDP(component.to(self.rank), device_ids=[self.rank])
