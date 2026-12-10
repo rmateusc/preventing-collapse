@@ -17,9 +17,10 @@
 #   interactive     2 CPUs, 1.5 GB                    (small interactive jobs)
 # (sinfo, 2026-12-05: no partition time limit; the limit is the 300 GPU hours per student.)
 # GPU instances whose GPU utilization stays low for 20 minutes are shut down: never CPU work on a GPU node.
+# (CPU / interactive: set but empty means "no extra options", as Torch needs: `export PC_SBATCH_CPU=""`.)
 : "${PC_SBATCH_GPU:=--partition=c12m85-a100-1 --gres=gpu:1}"
-: "${PC_SBATCH_CPU:=--partition=n2c48m24}"
-: "${PC_SBATCH_INTERACTIVE:=--partition=interactive}"
+: "${PC_SBATCH_CPU=--partition=n2c48m24}"
+: "${PC_SBATCH_INTERACTIVE=--partition=interactive}"
 # hpc/run.sbatch jobs requeue themselves (`#SBATCH --requeue`). A job whose script has been restarted more
 # often than this stops with an error (e.g. an instance shut down over and over). Counted in
 # $PC_LOGS/.starts/<job id>, not with SLURM_RESTART_COUNT, which also counts failed node start-ups.
