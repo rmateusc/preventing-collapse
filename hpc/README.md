@@ -423,10 +423,24 @@ The same scripts run on Torch with these settings, e.g. in `~/.bashrc` there:
 
 ```bash
 export SBATCH_ACCOUNT=<torch_pr_... account>            # my_slurm_accounts
-export PC_SBATCH_GPU="--gres=gpu:1 --constraint=l40s|a100|h100"
+export PC_ACCOUNT=$SBATCH_ACCOUNT                       # needed too: see below
+export PC_SBATCH_GPU="--gres=gpu:1 --constraint=h200"   # one GPU type for all runs you compare (l40s, a100, h100, h200)
 export PC_SBATCH_CPU=""
 export PC_SBATCH_INTERACTIVE=""
 ```
+
+They must be in `~/.bashrc`, not only typed into one shell: `hpc/tmux.sh` creates its session with the
+settings of `hpc/config.sh` already resolved, so a session started without them keeps the Cloud Bursting
+account (`PC_ACCOUNT` set explicitly wins everywhere). Check with `hpc/check_cluster.sh | head -8` in
+every new shell: account `torch_pr_...`, `CPU jobs` and `interactive` empty.
+
+Keep the clone in `$HOME` (`~/preventing-collapse`), not at `/scratch/$USER/preventing-collapse`: that
+is `PC_SCRATCH`, where the environment, data and run outputs go. Slurm sets no GPU-hour limit on Torch:
+note the hours yourself (`hpc/status.sh`) for the report's compute accounting.
+
+First set-up there (2026-12-09, H200): `hpc/check_cluster.sh`, `hpc/submit_setup.sh --download` (build
+28 min, the node's downloads from GitHub and PyPI are slow), `hpc/tmux.sh`, `hpc/shell.sh --cpu`,
+`wandb login`, then the dry run of step 6.
 
 On Torch, work from an SSH login node inside `hpc/tmux.sh`. Never set `--partition` there. GPU jobs
 averaging under about 60% utilization for 2 hours are cancelled.
