@@ -10,7 +10,7 @@
 # script again under the same job id; hpc/train.sh then continues from last.pt (but a job submitted with
 # --fresh would start a new run directory again: use --fresh only for short tests). Append to the log so
 # the requeued attempt does not overwrite the first one. The number of restarts is capped: after more than
-# PC_MAX_RESTARTS (hpc/config.sh, default 3) the job exits with an error instead of running again.
+# PC_MAX_RESTARTS (hpc/config.sh, default 3) restarts of this script, the job exits with an error.
 #SBATCH --requeue
 #SBATCH --open-mode=append
 # Run any command inside the container as a batch job. Everything after the script name is the
@@ -39,9 +39,19 @@ echo "[run] command: $cmd"
 
 # `#SBATCH --requeue` has no limit of its own: stop a job that keeps being restarted (preempted again and
 # again, or its instance shut down by the idle-GPU rule) instead of requeueing it forever.
-if (( ${SLURM_RESTART_COUNT:-0} > PC_MAX_RESTARTS )); then
-    echo "[run] error: job ${SLURM_JOB_ID:-?} has been restarted ${SLURM_RESTART_COUNT} times (limit PC_MAX_RESTARTS=$PC_MAX_RESTARTS): not running it again. Find out why it keeps stopping, then submit it again." >&2
-    exit 1
+# What is counted is how often THIS SCRIPT started for the job id, in $PC_LOGS/.starts/<job id>.
+# SLURM_RESTART_COUNT cannot be used: on Cloud Bursting it also counts every failed attempt to bring up
+# a spot node while the job is still waiting (15-44 seen on 2026-12-09 for jobs that had never run).
+if [[ -n ${SLURM_JOB_ID:-} ]]; then
+    mkdir -p "$PC_LOGS/.starts"
+    starts_file=$PC_LOGS/.starts/$SLURM_JOB_ID
+    starts=$(( $(cat "$starts_file" 2>/dev/null || echo 0) + 1 ))
+    echo "$starts" > "$starts_file"
+    echo "[run] start $starts of job $SLURM_JOB_ID (Slurm restart count ${SLURM_RESTART_COUNT:-0}, which includes node start-up failures)"
+    if (( starts > PC_MAX_RESTARTS + 1 )); then
+        echo "[run] error: job $SLURM_JOB_ID has already started $(( starts - 1 )) times (limit: 1 + PC_MAX_RESTARTS=$PC_MAX_RESTARTS restarts): not running it again. Find out why it keeps stopping, then submit it again." >&2
+        exit 1
+    fi
 fi
 
 note=""

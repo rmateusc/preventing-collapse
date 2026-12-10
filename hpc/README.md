@@ -329,8 +329,9 @@ Notes:
   names: they are different experiments, each with its own cosine schedule.
 - A run that was continued has one run directory per start. `probe` looks for the encoder file in
   all of them, and stops if the same epoch exists twice (then pass the directory instead of the name).
-- Jobs requeue themselves when preempted, at most `PC_MAX_RESTARTS` times (`hpc/config.sh`, default 3);
-  after that the job stops with an error. Probe jobs are submitted with `--no-requeue`.
+- Jobs requeue themselves when preempted. A job whose script has started more than 1 + `PC_MAX_RESTARTS`
+  times (`hpc/config.sh`, default 3) stops with an error. Failed attempts to bring up a spot node while
+  the job waits are not counted. Probe jobs are submitted with `--no-requeue`.
 - GPU hours: smoke about 0.3, screen 2a about 7, 2b about 5 (`2b-tok`) or 7 (`2b-pool`, `2b-both`), each full run 8-9.5.
 
 ## Knowing what your jobs do

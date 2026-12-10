@@ -20,8 +20,9 @@
 : "${PC_SBATCH_GPU:=--partition=c12m85-a100-1 --gres=gpu:1}"
 : "${PC_SBATCH_CPU:=--partition=n2c48m24}"
 : "${PC_SBATCH_INTERACTIVE:=--partition=interactive}"
-# hpc/run.sbatch jobs requeue themselves (`#SBATCH --requeue`). A job that Slurm has restarted more often
-# than this stops with an error instead of running again (e.g. an instance shut down over and over).
+# hpc/run.sbatch jobs requeue themselves (`#SBATCH --requeue`). A job whose script has been restarted more
+# often than this stops with an error (e.g. an instance shut down over and over). Counted in
+# $PC_LOGS/.starts/<job id>, not with SLURM_RESTART_COUNT, which also counts failed node start-ups.
 : "${PC_MAX_RESTARTS:=3}"
 # Job e-mails. PC_MAIL= (set, but empty): no e-mails. (Not named MAIL: bash uses that for the local mail spool.)
 # On Cloud Bursting they did not arrive (2026-12-05): hpc/status.sh and PC_NOTIFY_URL below instead.

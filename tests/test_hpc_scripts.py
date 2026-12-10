@@ -153,22 +153,29 @@ def test_a_previous_job_that_is_still_alive_is_not_continued_in_parallel(tmp_pat
     assert r.returncode == 0 and "job 11 is still PENDING" in r.stdout and not record.exists()
 
 
-@pytest.mark.parametrize("restarts, limit, runs", [(None, None, True), ("3", None, True), ("4", None, False),
-                                                   ("1", "0", False), ("9", "9", True)])
-def test_run_sbatch_stops_after_too_many_restarts(tmp_path, restarts, limit, runs):
-    """`#SBATCH --requeue` alone would restart a job for ever (PC_MAX_RESTARTS, default 3)."""
+@pytest.mark.parametrize("earlier_starts, limit, runs", [(None, None, True), (3, None, True), (4, None, False),
+                                                        (1, "0", False), (9, "9", True)])
+def test_run_sbatch_stops_after_too_many_restarts(tmp_path, earlier_starts, limit, runs):
+    """`#SBATCH --requeue` alone would restart a job for ever (PC_MAX_RESTARTS, default 3).
+
+    Counted: how often the script itself started for this job id. SLURM_RESTART_COUNT is ignored, because
+    on Cloud Bursting it also counts failed node start-ups of a job that never ran (set to 44 here)."""
     env, record = fake_cluster(tmp_path, "")
     del env["PC_CONTINUE_AFTER"]
-    if restarts is not None:
-        env["SLURM_RESTART_COUNT"] = restarts
+    env["SLURM_RESTART_COUNT"] = "44"
+    starts = tmp_path / "scratch" / "logs" / ".starts" / "12"
+    if earlier_starts is not None:
+        starts.parent.mkdir(parents=True)
+        starts.write_text(f"{earlier_starts}\n")
     if limit is not None:
         env["PC_MAX_RESTARTS"] = limit
     r = subprocess.run(["bash", str(HPC / "run.sbatch"), "hpc/train.sh"], env=env, capture_output=True, text=True, timeout=60)
     assert record.exists() == runs
+    assert starts.read_text().strip() == str((earlier_starts or 0) + 1)
     if runs:
         assert r.returncode == 0, r.stderr
     else:
-        assert r.returncode == 1 and f"restarted {restarts} times" in r.stderr and "PC_MAX_RESTARTS" in r.stderr
+        assert r.returncode == 1 and f"already started {earlier_starts} times" in r.stderr and "PC_MAX_RESTARTS" in r.stderr
 
 
 def test_continuation_waits_for_the_final_state(tmp_path):
