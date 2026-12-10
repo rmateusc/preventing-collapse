@@ -24,6 +24,9 @@ source /ext3/env.sh
 export UV_CACHE_DIR=$PC_BUILD_TMP/uv-cache TMPDIR=$PC_BUILD_TMP UV_LINK_MODE=copy
 # Compile .pyc files now: the overlay is read-only later, so Python could not cache them.
 export UV_COMPILE_BYTECODE=1
+# Compute nodes can have a slow route to GitHub's release downloads (the uv-managed Python) and to PyPI:
+# uv's default 30 s read timeout failed the Python download on Torch (2026-12-09). Wait longer, retry more.
+export UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT:-600} UV_HTTP_RETRIES=${UV_HTTP_RETRIES:-8}
 # env.sh tells jobs never to sync; this build is the one place that does.
 unset UV_NO_SYNC
 
