@@ -210,6 +210,66 @@ def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024):
     }
     return loss_dict
 
+class TwoScaleLoss(torch.nn.Module):
+    """[local] Our criterion: VICReg on the per-position features + SIGReg on one vector per clip.
+
+    VICReg (vicreg_loss_3d) keeps the (b t h w) feature vectors diverse, but the clip-level vector the
+    evaluation reads (the map averaged over t, h, w) can still collapse into a few directions. This adds
+    SIGReg (LeJEPA, arXiv 2511.08544) on that clip vector: the clip's per-channel mean and, by default,
+    its per-channel std over the map (clip_stats="meanstd", 2C numbers; "mean" for C).
+
+        loss = vicreg_loss_3d(x, y)  +  clip_coeff * clip_loss
+
+    clip_loss is the Epps-Pulley statistic of the clip vectors on num_slices random directions, averaged
+    over x and y, times the number of clips (scale_by_n, as in LeJEPA / LeWM). Directions are drawn
+    anew at each training step (seeded by `seed` + step) and stay fixed when gradients are off (val).
+    The statistic runs in fp32 outside autocast. clip_coeff=0 gives exactly the VICReg baseline.
+    """
+
+    def __init__(self, sim_coeff, std_coeff, cov_coeff, clip_coeff=1.0, clip_stats="meanstd",
+                 num_slices=1024, scale_by_n=True, n_chunks=5, seed=0):
+        super().__init__()
+        if clip_stats not in ("mean", "meanstd"):
+            raise ValueError(f"unknown clip_stats {clip_stats!r} (expected 'mean' or 'meanstd')")
+        self.vicreg = partial(vicreg_loss_3d, sim_coeff=sim_coeff, std_coeff=std_coeff,
+                              cov_coeff=cov_coeff, n_chunks=n_chunks)
+        self.clip_coeff = clip_coeff
+        self.clip_stats = clip_stats
+        self.num_slices = num_slices
+        self.scale_by_n = scale_by_n
+        self.seed = seed
+        self.step = 0
+
+    def clip_vectors(self, z):
+        """(B, C, T, H, W) -> (B, C) or (B, 2C), in fp32."""
+        z = z.float().flatten(2)  # (B, C, T*H*W)
+        if self.clip_stats == "mean":
+            return z.mean(-1)
+        return torch.cat([z.mean(-1), torch.sqrt(z.var(-1, unbiased=False) + 1e-6)], dim=1)
+
+    def directions(self, dim, device):
+        g = torch.Generator(device=device)
+        g.manual_seed(self.seed * 1_000_003 + self.step)
+        A = torch.randn((dim, self.num_slices), device=device, generator=g)
+        return A / A.norm(p=2, dim=0)
+
+    def forward(self, x, y):
+        out = self.vicreg(x, y)
+        with torch.autocast(device_type=x.device.type, enabled=False):
+            xs, ys = self.clip_vectors(x), self.clip_vectors(y)
+            A = self.directions(xs.size(1), xs.device)
+            clip_loss = (BCS.epps_pulley(xs @ A).mean() + BCS.epps_pulley(ys @ A).mean()) / 2
+            if self.scale_by_n:
+                world = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1
+                clip_loss = clip_loss * xs.size(0) * world
+        if torch.is_grad_enabled():
+            self.step += 1
+        out['vicreg_loss'] = out['loss']
+        out['clip_loss'] = clip_loss
+        out['loss'] = out['loss'] + self.clip_coeff * clip_loss
+        return out
+
+
 def get_decoder(dims):
     return ConvDecoder(dims=dims)
 

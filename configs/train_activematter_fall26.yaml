@@ -30,6 +30,13 @@ train:
   cov_coeff: 2
   bcs_coeff: 1
   num_slices: 1024
+  # [local] our criterion, used only with `+model.loss=two_scale` (physics_jepa/model.py TwoScaleLoss):
+  # VICReg above (sim/std/cov) + clip_coeff * SIGReg on one vector per clip. clip_stats: "meanstd" =
+  # per-channel mean and std over the map (256 numbers), "mean" = mean only (128). clip_scale_by_n
+  # multiplies the SIGReg statistic by the number of clips, as in LeJEPA. clip_coeff 0 = VICReg baseline.
+  clip_coeff: 1.0
+  clip_stats: meanstd
+  clip_scale_by_n: true
   predict_n_steps: false
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
