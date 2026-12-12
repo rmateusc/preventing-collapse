@@ -85,12 +85,17 @@ wait_for_free_machine() {   # one heavy job at a time: wait for any running guar
 # launch LAUNCHER SESSION ARGS...: start a job and wait for it. Sets LOG; returns the job's exit status
 # (98: the launcher refused to start it, 99: no exit status in the log).
 launch() {
-    local launcher=$1 session=$2 out; shift 2
-    wait_for_free_machine
-    say "start: $(basename "$launcher") --session $session $*"
-    if ! out=$("$launcher" --session "$session" "$@" 2>&1); then
-        echo "$out" | tail -20; LOG=; return 98
-    fi
+    local launcher=$1 session=$2 out refused=0; shift 2
+    while :; do   # a refused start (preflight: network, wandb, busy machine) is retried for up to 1 h
+        wait_for_free_machine
+        say "start: $(basename "$launcher") --session $session $*"
+        out=$("$launcher" --session "$session" "$@" 2>&1) && break
+        echo "$out" | tail -20
+        refused=$(( refused + 1 ))
+        (( refused >= 6 )) && { LOG=; return 98; }
+        say "the launcher refused to start (attempt $refused of 6); next try in 10 min"
+        sleep $(( POLL * 20 ))
+    done
     LOG=$(echo "$out" | sed -n 's/^ *train log: *//p' | tail -1)
     say "log: $LOG"
     while tmux has-session -t "=$session" 2>/dev/null; do sleep "$POLL"; done
