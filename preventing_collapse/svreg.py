@@ -75,12 +75,20 @@ class SVRegLoss(nn.Module):
 
     slow_dims:  number of slow channels, the LAST ones of the latent (paper: 1/8 of it); 0 = plain SVReg.
     slow_coeff: weight of R_slow in the total loss (the paper's beta).
+    two_sided:  False (the paper): a floor, max(0, target_std - std)^2. True: (target_std - std)^2, so a
+                direction with MORE spread than target_std is penalized too. The floor alone is met by
+                stretching one or two directions (the 6-epoch runs: clip erank 1.5-1.8 with the mean
+                projected std at 2 in training); pinning every random direction's std to target_std is
+                only possible with equal spread in all directions.
     """
 
     def __init__(self, sim_coeff=2.0, coeff=10.0, level="pooled", num_directions=256, directions="random",
                  target_std=1.0, eps=1e-4, apply_to="both", token_weight=1.0, pooled_weight=1.0, seed=0,
-                 slow_dims=0, slow_coeff=1.0):
+                 slow_dims=0, slow_coeff=1.0, two_sided=False):
         super().__init__()
+        if not isinstance(two_sided, bool):
+            raise ValueError(f"svreg.two_sided must be true or false, got {two_sided!r}")
+        self.two_sided = two_sided
         if int(slow_dims) != slow_dims or slow_dims < 0:
             raise ValueError(f"svreg.slow_dims must be an integer >= 0, got {slow_dims!r}")
         if not math.isfinite(slow_coeff) or slow_coeff < 0:
@@ -112,7 +120,7 @@ class SVRegLoss(nn.Module):
         return (f"sim_coeff={self.sim_coeff}, coeff={self.coeff}, level={self.level}, directions={self.directions}, "
                 f"num_directions={self.num_directions}, target_std={self.target_std}, eps={self.eps}, "
                 f"apply_to={self.apply_to}, level_weights={self.level_weights}, seed={self.seed}, "
-                f"slow_dims={self.slow_dims}, slow_coeff={self.slow_coeff}")
+                f"slow_dims={self.slow_dims}, slow_coeff={self.slow_coeff}, two_sided={self.two_sided}")
 
     @property
     def uses_context(self):
@@ -150,7 +158,8 @@ class SVRegLoss(nn.Module):
         x = rows - rows.mean(dim=0)
         proj = x if u is None else x @ u
         var = proj.square().sum(dim=0) / (n - 1)
-        r = F.relu(self.target_std - torch.sqrt(var + self.eps)).square().mean()
+        gap = self.target_std - torch.sqrt(var + self.eps)
+        r = (gap if self.two_sided else F.relu(gap)).square().mean()
         return r, var.detach().sqrt().mean()
 
     def forward(self, pred, target, context=None):

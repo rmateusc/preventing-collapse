@@ -39,7 +39,7 @@ def find_probe(out_path, checkpoint):
         d = load(f)
         if not d or d.get("results", {}).get("report_split") != DEV:
             continue
-        if d.get("probe", {}).get("checkpoint_file_sha256") == want:
+        if d.get("probe", {}).get("pretrain", {}).get("checkpoint_file_sha256") == want:
             found.append(f)
     return sorted(found, key=lambda f: Path(f).stat().st_mtime)[-1] if found else None
 
