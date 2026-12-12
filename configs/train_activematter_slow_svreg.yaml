@@ -1,0 +1,19 @@
+# Slow SVReg (Ren et al. 2026, arXiv 2611.35007, Sec. 3) on top of configs/train_activematter_svreg.yaml.
+# Two changes against Rafael's issue-#4 runs, from the reading of the paper (docs/svreg.md, "Slow SVReg"):
+#   1. 32 clips per micro-batch instead of 8: the floor's std is estimated over 32 rows (the paper uses
+#      32-64). Gradient accumulation still makes a global batch of 256, so the number of optimizer
+#      updates and the learning-rate schedule are the same as before.
+#   2. Slow channels: the last 16 of the 128 channels (the paper's 1/8) are pushed to change little
+#      between the context window and the next window (slow_coeff * R_slow, preventing_collapse/svreg.py).
+# Run by scripts/slow_svreg_pipeline.sh (smoke, screen lambda 10 / 100, final 30 epochs).
+defaults:
+  - train_activematter_svreg
+  - _self_
+
+train:
+  run_name: slow-svreg
+  batch_size: 32
+  svreg:
+    level: pooled
+    slow_dims: 16
+    slow_coeff: 1.0

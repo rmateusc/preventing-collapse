@@ -14,6 +14,18 @@ inside the square root, what a "row" is (`level`), and which branch is regulariz
 
 Statistics are computed from the tensors this process sees: under DDP they are local to the rank
 (no all-reduce), and gradient accumulation does not pool them across micro-batches.
+
+Slow SVReg (same paper, Sec. 3, Eq. 2), opt-in with `slow_dims > 0`: the last `slow_dims` channels
+are "slow channels" b, and a variance-normalised slowness term is added,
+
+    R_slow(b) = E ||b_{t+1} - b_t||^2 / (2 tr Var(b)),        loss += slow_coeff * R_slow
+
+Here b_t is the clip vector (mean over T, H, W) of the CONTEXT window and b_{t+1} that of the TARGET
+window, the next 4 frames of the same simulation; Var is over the 2B clip vectors of the micro-batch.
+R_slow is about 1 for channels unrelated across the two windows and 0 for channels that do not change;
+rescaling b does not change it, so it cannot be lowered by shrinking the channels. The SVReg floor
+still covers the whole latent, slow channels included. The paper's gated residual predictor (Eq. 3)
+is not implemented.
 """
 import math
 
@@ -56,11 +68,24 @@ class SVRegLoss(nn.Module):
         svreg_loss_<level>  R of one level, mean over the selected branches (active levels only)
         svreg_std_<level>   diagnostic, detached: mean over directions and branches of the projected
                             std WITHOUT eps (active levels only); compare with `target_std`
+    and, with slow_dims > 0 (then the call is `loss_fn(pred, target, context=ctx)`):
+        slow_loss           unweighted R_slow of the slow channels (what `slow_coeff` multiplies)
+        slow_loss_free      diagnostic, detached: the same ratio for the other channels; slow channels
+                            doing their job sit well below it
+
+    slow_dims:  number of slow channels, the LAST ones of the latent (paper: 1/8 of it); 0 = plain SVReg.
+    slow_coeff: weight of R_slow in the total loss (the paper's beta).
     """
 
     def __init__(self, sim_coeff=2.0, coeff=10.0, level="pooled", num_directions=256, directions="random",
-                 target_std=1.0, eps=1e-4, apply_to="both", token_weight=1.0, pooled_weight=1.0, seed=0):
+                 target_std=1.0, eps=1e-4, apply_to="both", token_weight=1.0, pooled_weight=1.0, seed=0,
+                 slow_dims=0, slow_coeff=1.0):
         super().__init__()
+        if int(slow_dims) != slow_dims or slow_dims < 0:
+            raise ValueError(f"svreg.slow_dims must be an integer >= 0, got {slow_dims!r}")
+        if not math.isfinite(slow_coeff) or slow_coeff < 0:
+            raise ValueError(f"svreg.slow_coeff must be finite and >= 0, got {slow_coeff!r}")
+        self.slow_dims, self.slow_coeff = int(slow_dims), float(slow_coeff)
         for name, value, allowed in (("level", level, LEVELS), ("directions", directions, DIRECTIONS),
                                      ("apply_to", apply_to, APPLY_TO)):
             if value not in allowed:
@@ -86,7 +111,20 @@ class SVRegLoss(nn.Module):
     def extra_repr(self):
         return (f"sim_coeff={self.sim_coeff}, coeff={self.coeff}, level={self.level}, directions={self.directions}, "
                 f"num_directions={self.num_directions}, target_std={self.target_std}, eps={self.eps}, "
-                f"apply_to={self.apply_to}, level_weights={self.level_weights}, seed={self.seed}")
+                f"apply_to={self.apply_to}, level_weights={self.level_weights}, seed={self.seed}, "
+                f"slow_dims={self.slow_dims}, slow_coeff={self.slow_coeff}")
+
+    @property
+    def uses_context(self):
+        """True when the trainer must also pass the context embedding (`context=`)."""
+        return self.slow_dims > 0
+
+    @staticmethod
+    def slowness(b0, b1):
+        """E||b1 - b0||^2 / (2 tr Var(b)) for (N, k) clip vectors of consecutive windows; Var over all 2N rows."""
+        num = (b1 - b0).square().sum(dim=1).mean()
+        den = 2 * torch.cat([b0, b1]).var(dim=0).sum()
+        return num / den.clamp_min(1e-12)
 
     def sample_directions(self, dim, device):
         """(dim, num_directions) unit columns, or None for "axes". Sampled on CPU (33k numbers), then moved."""
@@ -115,10 +153,16 @@ class SVRegLoss(nn.Module):
         r = F.relu(self.target_std - torch.sqrt(var + self.eps)).square().mean()
         return r, var.detach().sqrt().mean()
 
-    def forward(self, pred, target):
+    def forward(self, pred, target, context=None):
         if pred.shape != target.shape or pred.ndim != 5:
             raise ValueError(f"expected pred and target of the same (B, C, T, H, W) shape, got "
                              f"{tuple(pred.shape)} and {tuple(target.shape)}")
+        if self.slow_dims:
+            if context is None or context.shape[:2] != target.shape[:2] or context.ndim != 5:
+                raise ValueError(f"slow_dims > 0 needs the context embedding (B, C, T, H, W) with the target's "
+                                 f"B and C, got {None if context is None else tuple(context.shape)}")
+            if not 0 < self.slow_dims < target.shape[1]:
+                raise ValueError(f"slow_dims must be below the {target.shape[1]} latent channels, got {self.slow_dims}")
         # fp32 outside autocast: a variance of half-precision products is not trustworthy
         with torch.autocast(device_type=pred.device.type, enabled=False):
             pred, target = pred.float(), target.float()
@@ -135,4 +179,11 @@ class SVRegLoss(nn.Module):
                 reg = reg + weight * r
             out["svreg_loss"] = reg
             out["loss"] = self.sim_coeff * repr_loss + self.coeff * reg
+            if self.slow_dims:
+                b0, b1 = self.rows(context.float(), "pooled"), self.rows(target, "pooled")
+                k = self.slow_dims
+                slow = self.slowness(b0[:, -k:], b1[:, -k:])
+                out["slow_loss"] = slow
+                out["slow_loss_free"] = self.slowness(b0[:, :-k].detach(), b1[:, :-k].detach())
+                out["loss"] = out["loss"] + self.slow_coeff * slow
         return out
