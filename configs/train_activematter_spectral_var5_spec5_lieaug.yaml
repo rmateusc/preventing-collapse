@@ -1,0 +1,20 @@
+# var5-spec5 (multilevel-spectral, variance and spectral weights 5) plus Lie point symmetry
+# augmentation (preventing_collapse/lie_aug.py). The augmentation is the only intended difference
+# from the var5-spec5 run: compare against it.
+defaults:
+  - train_activematter_spectral
+  - _self_
+
+train:
+  run_name: multilevel-spectral-var5-spec5-lieaug
+  spectral:
+    variance_coeff: 5.0
+    spectral_coeff: 5.0
+  # Training windows only: a fresh random periodic shift + one of the 8 square rotations/reflections,
+  # the same transform for context and target (Mialon et al. 2023, adapted to this JEPA).
+  lie_aug:
+    enabled: true
+    shifts: true
+    d4: true
+    pairing: same
+    p: 1.0

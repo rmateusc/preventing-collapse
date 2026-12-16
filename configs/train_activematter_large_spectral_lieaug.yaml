@@ -1,0 +1,25 @@
+# Andrew's controlled 1.5x width (branch model-capacity-scaling, configs/train_activematter_large_common.yaml
+# + train_activematter_large_spectral.yaml) plus Lie point symmetry augmentation (preventing_collapse/lie_aug.py).
+# The augmentation is the only intended difference from his large spectral run: compare against it.
+# Coefficients match his large run: variance 5, spectral 5 (channel 1, sample 0.1 as in the reference).
+defaults:
+  - train_activematter_spectral
+  - _self_
+
+model:
+  dims: [24, 48, 96, 192, 192]
+  num_res_blocks: [3, 3, 3, 9, 3]
+
+seed: 42
+
+train:
+  run_name: large-spectral-w1.5-d192-seed42-sim2-var5-spec5-ch1-sample0.1-lieaug
+  spectral:
+    variance_coeff: 5.0
+    spectral_coeff: 5.0
+  lie_aug:
+    enabled: true
+    shifts: true
+    d4: true
+    pairing: same
+    p: 1.0
