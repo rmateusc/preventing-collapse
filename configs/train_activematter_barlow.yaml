@@ -1,0 +1,20 @@
+# Barlow Twins (Zbontar et al. 2021, arXiv 2103.03230) on predictions and targets, on the reference
+# architecture and optimizer. See preventing_collapse/losses.py and docs/final_experiments.md.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  loss: barlow
+
+seed: 0
+
+train:
+  run_name: barlow
+  # Constructor arguments of preventing_collapse.losses.BarlowTwinsLoss (part of the run identity).
+  barlow:
+    coeff: 1.0
+    offdiag_coeff: 5.0e-3  # the paper's lambda
+    level: tokens          # tokens | pooled (pooled needs far more clips per batch than channels)
+    pooled_stats: mean
+    eps: 1.0e-4

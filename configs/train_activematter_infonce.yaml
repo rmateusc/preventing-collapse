@@ -1,0 +1,27 @@
+# InfoNCE / AnInfoNCE (Rusak et al. 2024, arXiv 2407.00143) between predictions and targets, on the
+# reference architecture and optimizer. See preventing_collapse/losses.py and docs/final_experiments.md.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  loss: infonce
+
+seed: 0
+
+train:
+  run_name: infonce
+  # Negatives are the other rows of one micro-batch. With level=pooled a row is a clip, so the batch
+  # size is the number of candidates: 32 clips (31 negatives) instead of the reference 8. The global
+  # batch stays 256 (8 accumulation steps instead of 32), so the number of optimizer updates is the same.
+  batch_size: 32
+  # Constructor arguments of preventing_collapse.losses.InfoNCELoss (part of the run identity).
+  infonce:
+    coeff: 1.0
+    temperature: 0.2
+    level: pooled          # pooled | tokens
+    pooled_stats: meanstd  # mean | meanstd (level=pooled only)
+    normalize: true
+    symmetric: true
+    anisotropic: false     # true = AnInfoNCE, Eq. 3: learned diagonal Lambda
+    max_rows: 4096

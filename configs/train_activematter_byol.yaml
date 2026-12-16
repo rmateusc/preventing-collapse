@@ -1,0 +1,19 @@
+# BYOL (Grill et al. 2020, arXiv 2006.07733): no anti-collapse term; the target is encoded by a moving
+# average of the encoder and carries no gradient. See preventing_collapse/losses.py, preventing_collapse/ema.py.
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+model:
+  loss: byol
+
+seed: 0
+
+train:
+  run_name: byol
+  # Constructor arguments of preventing_collapse.losses.ByolLoss (part of the run identity).
+  byol:
+    coeff: 1.0
+    normalize: true        # 2 - 2 cos per position; false = plain mse
+    ema_base: 0.99         # moving-average rate at the first update
+    ema_schedule: cosine   # cosine (to 1 at the last update) | constant

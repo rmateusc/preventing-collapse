@@ -32,12 +32,13 @@ from omegaconf import OmegaConf  # noqa: E402
 from physics_jepa.train_jepa import JepaTrainer  # noqa: E402
 from physics_jepa.utils.hydra import compose  # noqa: E402
 
+from .ema import EmaTargetMixin  # noqa: E402
 from .perf import PerfMixin  # noqa: E402
 from .resume import ResumableMixin, ResumeError, find_resume_checkpoint  # noqa: E402
 from .tracking import check_writable, resolve_wandb_settings  # noqa: E402
 
 
-class ResumableJepaTrainer(ResumableMixin, PerfMixin, JepaTrainer):
+class ResumableJepaTrainer(ResumableMixin, EmaTargetMixin, PerfMixin, JepaTrainer):
     pass
 
 

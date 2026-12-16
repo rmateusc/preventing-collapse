@@ -1,0 +1,24 @@
+# SVReg, second attempt (docs/final_experiments.md): the floor is put on the principal directions of
+# the clip vectors (directions=eig), with upstream's VICReg terms on the positions. This is the layout
+# of the two-scale criterion with SVReg in the place of SIGReg at the clip level.
+defaults:
+  - train_activematter_svreg
+  - _self_
+
+train:
+  run_name: svreg-clip
+  # A pooled row is a clip: the batch size is the number of rows the clip-level std is taken over,
+  # and min(batch_size - 1, width) is the largest rank the floor can ask for. 32 instead of 8; the
+  # global batch stays 256 (8 accumulation steps), so the number of optimizer updates is the same.
+  batch_size: 32
+  svreg:
+    level: pooled
+    pooled_stats: mean
+    directions: eig
+    # Token variance (held near 1 by the VICReg term) = variance of the clip means + variance inside
+    # a clip. A floor of 1.0 on the clip means would ask for all of it to lie between clips; 0.5 asks
+    # for a quarter. The first screens reached 0.04 (VICReg) and 0.25 (two-scale). Not tuned.
+    target_std: 0.5
+    coeff: 40.0
+    vicreg_std_coeff: 40.0   # train.std_coeff of the reference config
+    vicreg_cov_coeff: 2.0    # train.cov_coeff of the reference config

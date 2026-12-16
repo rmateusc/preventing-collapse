@@ -1,0 +1,31 @@
+# Conjoint run: the three changes that each helped on their own, together.
+#   - Geri's two-scale criterion (VICReg on positions + SIGReg on clip vectors),
+#   - Sangeetha's Lie point symmetry augmentation,
+#   - Andrew's 1.5x width (dims 24..192, 6.26 M parameters),
+# and 32 clips per micro-batch, so the clip-level statistic sees 32 rows instead of 8.
+# The global batch stays 256 (8 accumulation steps): the number of optimizer updates is unchanged.
+# Each factor is one override, so single-factor runs come from the same file:
+#   train.batch_size=8                              -> without the larger clip batch
+#   'model.dims=[16,32,64,128,128]'                 -> reference width
+#   train.lie_aug.enabled=false                     -> without augmentation
+#   train.clip_coeff=0                              -> VICReg only
+defaults:
+  - train_activematter_fall26
+  - _self_
+
+seed: 0
+
+model:
+  loss: two_scale
+  dims: [24, 48, 96, 192, 192]
+  num_res_blocks: [3, 3, 3, 9, 3]
+
+train:
+  run_name: conjoint
+  batch_size: 32
+  lie_aug:
+    enabled: true
+    shifts: true
+    d4: true
+    pairing: same
+    p: 1.0

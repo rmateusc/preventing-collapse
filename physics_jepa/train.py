@@ -393,6 +393,18 @@ class Trainer:
             loss_fn = MultilevelSpectralLoss(sim_coeff=self.train_cfg.sim_coeff,
                                              **dict(self.train_cfg.spectral))
 
+        # [local] InfoNCE / AnInfoNCE, Barlow Twins, BYOL (preventing_collapse/losses.py); opt-in.
+        if self.cfg.model.get("loss") in ("infonce", "barlow", "byol"):
+            if self.cfg.model.objective != "jepa":
+                raise ValueError(f"model.loss={self.cfg.model.loss} requires the jepa objective")
+            from preventing_collapse.losses import build_loss
+            loss_fn = build_loss(self.cfg.model.loss, self.train_cfg, seed=self.cfg.get("seed", None) or 0,
+                                 embed_dim=self.cfg.model.dims[-1])
+            if any(p.requires_grad for p in loss_fn.parameters()):
+                # trainable loss parameters (AnInfoNCE's Lambda) ride on the predictor: the optimizer,
+                # the weight files and last.pt are all built from the model components
+                model_components[1].loss_module = loss_fn
+
         if self.world_size > 1:
             for component in model_components:
                 component = DDP(component.to(self.rank), device_ids=[self.rank])

@@ -12,6 +12,14 @@ to the JEPA prediction loss with weight lambda (`coeff`) and no stop-gradient:
 Not stated in the paper, chosen by us (see docs/svreg.md): the number of directions, the epsilon
 inside the square root, what a "row" is (`level`), and which branch is regularized (`apply_to`).
 
+Additions after the first screens (docs/final_experiments.md): every random-direction and axis run
+met its floor with 1 to 9 effective dimensions, because the mean over random directions of the
+projected variance is trace/d: a few large directions pass every random check. `directions="eig"`
+puts the floor on the principal directions of the sample itself (the worst case, not the average
+case); `pooled_stats="meanstd"` regularizes the clip vector the probes read; `vicreg_std_coeff` /
+`vicreg_cov_coeff` add upstream's token-level VICReg terms, which gives the two-scale layout
+(VICReg on positions + a clip-level term) with SVReg in the place of SIGReg.
+
 Statistics are computed from the tensors this process sees: under DDP they are local to the rank
 (no all-reduce), and gradient accumulation does not pool them across micro-batches.
 """
@@ -22,7 +30,8 @@ import torch.nn.functional as F
 from torch import nn
 
 LEVELS = ("tokens", "pooled", "both")
-DIRECTIONS = ("random", "axes")
+DIRECTIONS = ("random", "axes", "eig")
+POOLED_STATS = ("mean", "meanstd")
 APPLY_TO = ("both", "target", "pred")
 # Seed of the directions used whenever grad is disabled (validation). Deliberately independent of
 # `seed`, so validation values are comparable across epochs and across runs.
@@ -40,6 +49,16 @@ class SVRegLoss(nn.Module):
                 training call and shared by the pred and target branches (and by both levels).
                 "axes": the C coordinate axes (element-wise floor, a squared form of VICReg's
                 variance term); ignores `num_directions`.
+                "eig": the principal directions of the (detached) centred rows, all min(N - 1, C)
+                of them, recomputed on every call and for every branch. The floor then holds for
+                every singular value of the sample, so it cannot be met with fewer than
+                min(N - 1, C) dimensions. Gradients flow through the projections, not through
+                the directions. Ignores `num_directions`.
+    pooled_stats: what a pooled row is. "mean": the per-channel mean over (T, H, W), C numbers.
+                "meanstd": mean and standard deviation of each channel over (T, H, W), 2C numbers
+                (the clip vector of TwoScaleLoss, and the "meanstd" pooling of the probe).
+    vicreg_std_coeff, vicreg_cov_coeff: weights of upstream's VICReg variance and covariance terms
+                on the token rows (physics_jepa.model.vicreg_loss_3d), added to the loss. 0 = off.
     apply_to:   "both" (mean of the two branches), "target" or "pred".
     eps:        added to the variance inside the square root, as VICReg does, so the gradient is
                 finite when a projection has exactly zero variance.
@@ -59,14 +78,16 @@ class SVRegLoss(nn.Module):
     """
 
     def __init__(self, sim_coeff=2.0, coeff=10.0, level="pooled", num_directions=256, directions="random",
-                 target_std=1.0, eps=1e-4, apply_to="both", token_weight=1.0, pooled_weight=1.0, seed=0):
+                 target_std=1.0, eps=1e-4, apply_to="both", token_weight=1.0, pooled_weight=1.0, seed=0,
+                 pooled_stats="mean", vicreg_std_coeff=0.0, vicreg_cov_coeff=0.0):
         super().__init__()
         for name, value, allowed in (("level", level, LEVELS), ("directions", directions, DIRECTIONS),
-                                     ("apply_to", apply_to, APPLY_TO)):
+                                     ("apply_to", apply_to, APPLY_TO), ("pooled_stats", pooled_stats, POOLED_STATS)):
             if value not in allowed:
                 raise ValueError(f"svreg.{name} must be one of {allowed}, got {value!r}")
         for name, value in (("sim_coeff", sim_coeff), ("coeff", coeff), ("token_weight", token_weight),
-                            ("pooled_weight", pooled_weight)):
+                            ("pooled_weight", pooled_weight), ("vicreg_std_coeff", vicreg_std_coeff),
+                            ("vicreg_cov_coeff", vicreg_cov_coeff)):
             if not math.isfinite(value) or value < 0:
                 raise ValueError(f"svreg.{name} must be finite and >= 0, got {value!r}")
         for name, value in (("target_std", target_std), ("eps", eps)):
@@ -76,6 +97,8 @@ class SVRegLoss(nn.Module):
             raise ValueError(f"svreg.num_directions must be a positive integer, got {num_directions!r}")
         self.sim_coeff, self.coeff = float(sim_coeff), float(coeff)
         self.level, self.directions, self.apply_to = level, directions, apply_to
+        self.pooled_stats = pooled_stats
+        self.vicreg_std_coeff, self.vicreg_cov_coeff = float(vicreg_std_coeff), float(vicreg_cov_coeff)
         self.num_directions = int(num_directions)
         self.target_std, self.eps = float(target_std), float(eps)
         self.level_weights = {"tokens": {"tokens": 1.0}, "pooled": {"pooled": 1.0},
@@ -86,11 +109,13 @@ class SVRegLoss(nn.Module):
     def extra_repr(self):
         return (f"sim_coeff={self.sim_coeff}, coeff={self.coeff}, level={self.level}, directions={self.directions}, "
                 f"num_directions={self.num_directions}, target_std={self.target_std}, eps={self.eps}, "
-                f"apply_to={self.apply_to}, level_weights={self.level_weights}, seed={self.seed}")
+                f"apply_to={self.apply_to}, level_weights={self.level_weights}, seed={self.seed}, "
+                f"pooled_stats={self.pooled_stats}, vicreg_std_coeff={self.vicreg_std_coeff}, "
+                f"vicreg_cov_coeff={self.vicreg_cov_coeff}")
 
     def sample_directions(self, dim, device):
-        """(dim, num_directions) unit columns, or None for "axes". Sampled on CPU (33k numbers), then moved."""
-        if self.directions == "axes":
+        """(dim, num_directions) unit columns, or None for "axes" / "eig". Sampled on CPU (33k numbers), then moved."""
+        if self.directions != "random":
             return None
         generator = self._generator if torch.is_grad_enabled() else torch.Generator().manual_seed(EVAL_SEED)
         u = torch.randn(dim, self.num_directions, generator=generator)
@@ -103,6 +128,26 @@ class SVRegLoss(nn.Module):
             return z.movedim(1, -1).reshape(-1, z.shape[1])
         return z.mean(dim=(2, 3, 4))
 
+    def level_rows(self, z, level):
+        """`rows`, with the pooled row extended by the per-channel std when pooled_stats="meanstd"."""
+        if level == "pooled" and self.pooled_stats == "meanstd":
+            flat = z.flatten(2)
+            return torch.cat([flat.mean(-1), torch.sqrt(flat.var(-1, unbiased=False) + 1e-6)], dim=1)
+        return self.rows(z, level)
+
+    @staticmethod
+    def principal_directions(x):
+        """(C, r) orthonormal principal directions of centred rows x (N, C), r = min(N - 1, C), no grad."""
+        with torch.no_grad():
+            n, c = x.shape
+            xd = x.detach().double()
+            if n > c:
+                vectors = torch.linalg.eigh(xd.T @ xd).eigenvectors          # ascending, all C
+            else:
+                vectors = torch.linalg.svd(xd, full_matrices=False).Vh.T    # descending, N of them
+                vectors = vectors[:, :n - 1]                                 # centring removes one
+            return vectors.to(x.dtype)
+
     def penalty(self, rows, u):
         """R for one (N, C) sample, and the detached mean projected std (no eps)."""
         n = rows.shape[0]
@@ -110,6 +155,8 @@ class SVRegLoss(nn.Module):
             raise ValueError(f"SVReg needs at least 2 rows to estimate a standard deviation, got {n} "
                              f"(for level 'pooled' the rows are the samples of the batch)")
         x = rows - rows.mean(dim=0)
+        if self.directions == "eig":
+            u = self.principal_directions(x)
         proj = x if u is None else x @ u
         var = proj.square().sum(dim=0) / (n - 1)
         r = F.relu(self.target_std - torch.sqrt(var + self.eps)).square().mean()
@@ -123,16 +170,27 @@ class SVRegLoss(nn.Module):
         with torch.autocast(device_type=pred.device.type, enabled=False):
             pred, target = pred.float(), target.float()
             repr_loss = F.mse_loss(pred, target)
-            u = self.sample_directions(pred.shape[1], pred.device)
             branches = {"both": (pred, target), "pred": (pred,), "target": (target,)}[self.apply_to]
             out = {"repr_loss": repr_loss}
             reg = repr_loss.new_zeros(())
+            drawn = {}  # row width -> directions: levels of equal width share one draw, as before
             for level, weight in self.level_weights.items():
-                terms = [self.penalty(self.rows(z, level), u) for z in branches]
+                rows = [self.level_rows(z, level) for z in branches]
+                dim = rows[0].shape[1]
+                if dim not in drawn:
+                    drawn[dim] = self.sample_directions(dim, pred.device)
+                u = drawn[dim]
+                terms = [self.penalty(r_, u) for r_ in rows]
                 r = torch.stack([t[0] for t in terms]).mean()
                 out[f"svreg_loss_{level}"] = r
                 out[f"svreg_std_{level}"] = torch.stack([t[1] for t in terms]).mean()
                 reg = reg + weight * r
             out["svreg_loss"] = reg
             out["loss"] = self.sim_coeff * repr_loss + self.coeff * reg
+            if self.vicreg_std_coeff > 0 or self.vicreg_cov_coeff > 0:
+                from physics_jepa.model import vicreg_loss_3d
+                v = vicreg_loss_3d(pred, target, sim_coeff=0.0, std_coeff=self.vicreg_std_coeff,
+                                   cov_coeff=self.vicreg_cov_coeff, n_chunks=5)
+                out["std_loss"], out["cov_loss"] = v["std_loss"], v["cov_loss"]
+                out["loss"] = out["loss"] + v["loss"]
         return out
