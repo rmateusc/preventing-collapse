@@ -37,6 +37,7 @@ class WellDatasetForJEPA(Dataset):
         stride: int = None, # temporal overlap of training examples, default is num_frames
         subset_config_path: Optional[str | Path] = None, # path to config file containing subset_indices
         noise_std: float = 0.0, # standard deviation of Gaussian noise to add
+        lie_aug: Optional[dict] = None, # [local] Lie symmetry augmentation options, train only
         # HDF5 handle/cache tuning:
         max_open_files: int = 6,
         rdcc_nbytes: int = 512 * 1024**2,
@@ -81,6 +82,16 @@ class WellDatasetForJEPA(Dataset):
         print(f"Found {len(self.index)} examples", flush=True)
         print(f"Physical params: {self.physical_params_idx}", flush=True)
         self._build_global_field_schema(Path(self.data_dir) / self.index[0][0])
+
+        # [local] Lie point symmetry augmentation (preventing_collapse/lie_aug.py), training split only.
+        self.lie_aug = None
+        if lie_aug:
+            if self.split != "train":
+                raise ValueError("lie_aug is for the training split only")
+            from preventing_collapse.lie_aug import LieSymmetryAugment, check_periodic
+            check_periodic(Path(self.data_dir) / self.index[0][0])
+            self.lie_aug = LieSymmetryAugment(self._comp_shapes, **lie_aug)
+            print(f"Lie symmetry augmentation: {self.lie_aug}", flush=True)
 
         if len(self.index) == 0:
             raise ValueError("No valid windows found. "
@@ -235,6 +246,10 @@ class WellDatasetForJEPA(Dataset):
         if self.resolution is not None and tuple(ctx_t.shape[-2:]) != tuple(self.resolution):
             ctx_t = torch.nn.functional.interpolate(ctx_t, size=self.resolution, mode='bilinear', align_corners=False)
             tgt_t = torch.nn.functional.interpolate(tgt_t, size=self.resolution, mode='bilinear', align_corners=False)
+
+        # [local] Lie symmetry augmentation: the same kind of on-the-fly change as the noise below.
+        if self.lie_aug is not None:
+            ctx_t, tgt_t = self.lie_aug(ctx_t, tgt_t)
 
         # Add Gaussian noise if specified
         if self.noise_std > 0:
@@ -625,6 +640,7 @@ def get_dataset(
     offset=None,
     subset_config_path=None,
     noise_std=0.0,
+    lie_aug=None,
 ):
 
     resolution = (resolution, resolution) if isinstance(resolution, int) else resolution
@@ -640,6 +656,7 @@ def get_dataset(
         stride=offset,
         subset_config_path=subset_config_path,
         noise_std=noise_std,
+        lie_aug=lie_aug,
     )
 
 def get_dataset_metadata(dataset_name):
@@ -659,6 +676,13 @@ def get_dataset_metadata(dataset_name):
         dataset.metadata.constant_scalar_names = ["zeta", "alpha"] # don't predict L, it's always the same
     return dataset.metadata
 
+def _lie_aug_options(section):
+    """[local] `train.lie_aug` config section -> LieSymmetryAugment kwargs, or None when off."""
+    if not section:
+        return None
+    opts = dict(section)
+    return opts if opts.pop("enabled", True) else None
+
 def get_train_dataloader_from_cfg(cfg, stage="train", rank=None, world_size=None):
     return get_train_dataloader(
         cfg.dataset.name,
@@ -677,6 +701,7 @@ def get_train_dataloader_from_cfg(cfg, stage="train", rank=None, world_size=None
         offset=cfg.dataset.get("offset", None),
         subset_config_path=cfg.dataset.get("subset_config_path", None),
         noise_std=cfg[stage].get("noise_std", 0.0),
+        lie_aug=_lie_aug_options(cfg[stage].get("lie_aug", None)),
     )
 
 def get_val_dataloader_from_cfg(cfg, stage="train", rank=None, world_size=None):
@@ -721,6 +746,7 @@ def get_train_dataloader(
         offset=None,
         subset_config_path=None,
         noise_std=0.0,
+        lie_aug=None,
     ):
     dataset = get_dataset(dataset_name,
                           num_frames, 
@@ -736,6 +762,7 @@ def get_train_dataloader(
                           offset=offset,
                           subset_config_path=subset_config_path,
                           noise_std=noise_std,
+                          lie_aug=lie_aug,
                         )
     if rank == 0:
         print(f"total number of block pairs in train dataset: {len(dataset)}")

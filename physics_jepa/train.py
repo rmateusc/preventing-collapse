@@ -363,6 +363,19 @@ class Trainer:
             from .model import vicreg_loss_bcs
             from functools import partial
             loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices)
+        # [local] our criterion: VICReg on positions + SIGReg on clip vectors (see TwoScaleLoss)
+        if 'loss' in self.cfg.model and self.cfg.model.loss == 'two_scale':
+            from .model import TwoScaleLoss
+            loss_fn = TwoScaleLoss(
+                sim_coeff=self.train_cfg.sim_coeff,
+                std_coeff=self.train_cfg.std_coeff,
+                cov_coeff=self.train_cfg.cov_coeff,
+                clip_coeff=self.train_cfg.get("clip_coeff", 1.0),
+                clip_stats=self.train_cfg.get("clip_stats", "meanstd"),
+                num_slices=self.train_cfg.num_slices,
+                scale_by_n=self.train_cfg.get("clip_scale_by_n", True),
+                seed=self.cfg.get("seed") or 0,
+            )
 
         # [local] SVReg (preventing_collapse/svreg.py, docs/svreg.md); opt-in, other paths unchanged.
         if self.cfg.model.get("loss") == "svreg":

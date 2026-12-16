@@ -1,0 +1,23 @@
+# Geri's two-scale criterion (branch two-scale: VICReg on positions + SIGReg on clip vectors, run with
+# +model.loss=two_scale perf=gb10_fast seed=0 and the clip_* defaults in train_activematter_fall26.yaml) plus Lie point symmetry
+# augmentation (preventing_collapse/lie_aug.py). The augmentation is the only intended difference from his run.
+defaults:
+  - train_activematter_fall26
+  - override perf: gb10_fast
+  - _self_
+
+seed: 0
+
+model:
+  loss: two_scale
+
+train:
+  run_name: two-scale-seed0-lieaug
+  # Training windows only: a fresh random periodic shift + one of the 8 square rotations/reflections,
+  # the same transform for context and target (Mialon et al. 2023, adapted to this JEPA).
+  lie_aug:
+    enabled: true
+    shifts: true
+    d4: true
+    pairing: same
+    p: 1.0
