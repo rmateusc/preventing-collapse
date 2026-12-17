@@ -27,7 +27,8 @@
 # Time limits assume the H200 (0.30 s per step at batch 8; hpc/README.md "Torch"). On the A100 of
 # Cloud Bursting a step takes about 1.8 times as long and the batch-32 runs do not fit in 40 GB:
 # pass PC_FINAL_TIME_SCALE=2 for the time limits, and run the b32 ids on Torch only.
-# probe hands over to hpc/submit_svreg.sh probe, which works for any run name.
+# probe hands over to hpc/submit_svreg.sh probe, which works for any run name; the runs are tagged
+# [probe,final], not [probe,svreg].
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
@@ -198,7 +199,7 @@ case $sub in
     probe)
         flags=()
         (( dry_run )) && flags=(--dry-run)
-        exec "$here/submit_svreg.sh" ${flags[@]+"${flags[@]}"} probe "$@"
+        PC_PROBE_TAG=final exec "$here/submit_svreg.sh" ${flags[@]+"${flags[@]}"} probe "$@"
         ;;
     *) die "unknown subcommand '$sub' (list, smoke, screen, full, long, probe)" ;;
 esac

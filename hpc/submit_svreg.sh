@@ -195,10 +195,11 @@ submit_probes() {
         fi
         files+=("$f")
     done
-    tags="wandb.tags=[probe,svreg]"
+    # PC_PROBE_TAG: the study tag (hpc/submit_final.sh sets "final": its probes are not SVReg probes)
+    tags="wandb.tags=[probe,${PC_PROBE_TAG:-svreg}]"
     if (( final )); then
         flag=(--final)
-        tags="wandb.tags=[probe,svreg,final]"
+        tags="wandb.tags=[probe,${PC_PROBE_TAG:-svreg},final]"
         {
             echo "WARNING: final-probe evaluates on the TEST split. The project brief allows that only for the"
             echo "         final table, once per encoder, after every choice (level, lambda, epoch) has been made"
