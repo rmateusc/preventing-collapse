@@ -42,6 +42,7 @@ twoscale-b32      s1   $C/train_activematter_fall26.yaml      +model.loss=two_sc
 twoscale-lie-b32  s2   $C/train_activematter_conjoint.yaml    model.dims=[16,32,64,128,128]
 conjoint          s2   $C/train_activematter_conjoint.yaml    -
 twoscale-u4       s2   $C/train_activematter_fall26.yaml      +model.loss=two_scale train.target_global_batch_size=64
+twoscale-lie-u4   abl  $C/train_activematter_conjoint.yaml    model.dims=[16,32,64,128,128] train.batch_size=8 train.target_global_batch_size=64
 svreg-clip        s1   $C/train_activematter_svreg_clip.yaml  -
 svreg-clip-rand   s1   $C/train_activematter_svreg_clip.yaml  train.svreg.directions=random
 svreg-tok-eig     s1   $C/train_activematter_svreg.yaml       train.svreg.level=tokens train.svreg.directions=eig
