@@ -49,7 +49,13 @@ aninfonce-pool    s1   $C/train_activematter_infonce.yaml     train.infonce.anis
 infonce-tok       s1   $C/train_activematter_infonce.yaml     train.infonce.level=tokens train.batch_size=8
 barlow            s1   $C/train_activematter_barlow.yaml      -
 byol              s1   $C/train_activematter_byol.yaml        -
+twoscale-b16      a100 $C/train_activematter_fall26.yaml      +model.loss=two_scale train.batch_size=16
+svreg-clip-b16    a100 $C/train_activematter_svreg_clip.yaml  train.batch_size=16
+infonce-pool-b16  a100 $C/train_activematter_infonce.yaml     train.batch_size=16
+aninfonce-pool-b16 a100 $C/train_activematter_infonce.yaml    train.infonce.anisotropic=true train.batch_size=16
 "
+# Stage a100: the batch-32 experiments at 16 clips per micro-batch, which fits the 40 GB A100 of Cloud
+# Bursting (batch 8 used 12.3 GB). They are different experiments from the b32 ids, with their own names.
 # ids whose code path is new on this branch (the smoke group "new")
 NEW="twoscale-b32 svreg-clip svreg-tok-eig infonce-pool aninfonce-pool infonce-tok barlow byol conjoint"
 
@@ -150,9 +156,9 @@ seeds() {
 
 case $sub in
     list)
-        printf '%-17s %-5s %-40s %s\n' id stage config overrides
+        printf '%-18s %-5s %-40s %s\n' id stage config overrides
         while read -r id stage config rest; do
-            [[ -z $id ]] || printf '%-17s %-5s %-40s %s\n' "$id" "$stage" "$config" "$rest"
+            [[ -z $id ]] || printf '%-18s %-5s %-40s %s\n' "$id" "$stage" "$config" "$rest"
         done <<<"$EXPERIMENTS"
         ;;
     smoke)
