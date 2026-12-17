@@ -49,11 +49,15 @@ aninfonce-pool    s1   $C/train_activematter_infonce.yaml     train.infonce.anis
 infonce-tok       s1   $C/train_activematter_infonce.yaml     train.infonce.level=tokens train.batch_size=8
 barlow            s1   $C/train_activematter_barlow.yaml      -
 byol              s1   $C/train_activematter_byol.yaml        -
+twoscale-mean     abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_stats=mean
+twoscale-c2       abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_coeff=2
 twoscale-b16      a100 $C/train_activematter_fall26.yaml      +model.loss=two_scale train.batch_size=16
 svreg-clip-b16    a100 $C/train_activematter_svreg_clip.yaml  train.batch_size=16
 infonce-pool-b16  a100 $C/train_activematter_infonce.yaml     train.batch_size=16
 aninfonce-pool-b16 a100 $C/train_activematter_infonce.yaml    train.infonce.anisotropic=true train.batch_size=16
 "
+# Stage abl: ablations of the two-scale criterion at batch 8 (clip vector without the std half; clip
+# weight 2, which is also the weight batch 16 gives through clip_scale_by_n).
 # Stage a100: the batch-32 experiments at 16 clips per micro-batch, which fits the 40 GB A100 of Cloud
 # Bursting (batch 8 used 12.3 GB). They are different experiments from the b32 ids, with their own names.
 # ids whose code path is new on this branch (the smoke group "new")
