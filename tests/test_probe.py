@@ -697,3 +697,20 @@ def test_development_view_keeps_test_files_out():
     assert res["poolings"]["mean"]["ridge"]["test"]["mean"]["r2"] > 0.7
     rows = PR.results_rows({"conditions": {"clean": res}, "upstream_head": None, "report_split": "valid-half"})
     assert {r["evaluation"] for r in rows} == {"valid-half", "held-out combinations"}
+
+
+def test_probe_takes_the_encoder_shape_from_the_run_config(tmp_path):
+    from omegaconf import OmegaConf
+    from preventing_collapse.probe import adopt_encoder_shape
+    make = lambda: OmegaConf.create({"model": {"dims": [16, 32, 64, 128, 128], "num_res_blocks": [3, 3, 3, 9, 3]},
+                                     "dataset": {"num_frames": 4}})
+    ckpt = tmp_path / "ConvEncoder_29.pth"
+    assert adopt_encoder_shape(make(), ckpt) == []                      # no saved config: nothing changes
+    (tmp_path / "config.yaml").write_text("model:\n  dims: [24, 48, 96, 192, 192]\n  num_res_blocks: [3, 3, 3, 9, 3]\n"
+                                          "dataset:\n  num_frames: 16\n")
+    cfg = make()
+    lines = adopt_encoder_shape(cfg, ckpt)
+    assert list(cfg.model.dims) == [24, 48, 96, 192, 192] and cfg.dataset.num_frames == 16 and len(lines) == 2
+    cfg = make()
+    adopt_encoder_shape(cfg, ckpt, overrides=["dataset.num_frames=4"])   # an explicit override wins
+    assert cfg.dataset.num_frames == 4 and list(cfg.model.dims) == [24, 48, 96, 192, 192]

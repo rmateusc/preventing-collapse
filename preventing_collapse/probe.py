@@ -857,6 +857,32 @@ def build_parser():
     return parser
 
 
+ENCODER_SHAPE_KEYS = (("model", "dims"), ("model", "num_res_blocks"), ("dataset", "num_frames"))
+
+
+def adopt_encoder_shape(cfg, checkpoint, overrides=()):
+    """Take the encoder's width, depth and frame count from the `config.yaml` saved next to the checkpoint.
+
+    A probe is started from the reference config, which describes the reference encoder; a wider
+    encoder or one trained on 16 frames would not load into it. Keys given as overrides on the
+    command line win. Changes `cfg` in place and returns one line per changed key.
+    """
+    saved = Path(checkpoint).parent / "config.yaml"
+    if not saved.is_file():
+        return []
+    saved_cfg = yaml.safe_load(saved.read_text()) or {}
+    given = {o.lstrip("+").split("=", 1)[0] for o in overrides}
+    lines = []
+    for section, key in ENCODER_SHAPE_KEYS:
+        value = (saved_cfg.get(section) or {}).get(key)
+        current = OmegaConf.to_container(cfg[section])[key] if key in cfg[section] else None
+        if value is None or f"{section}.{key}" in given or value == current:
+            continue
+        cfg[section][key] = value
+        lines.append(f"{section}.{key}: {current} -> {value} (from {saved})")
+    return lines
+
+
 def main():
     args = build_parser().parse_intermixed_args()
 
@@ -869,6 +895,8 @@ def main():
         raise SystemExit(f"this entry point probes JEPA encoders; model.objective is {cfg.model.objective!r}")
     if args.checkpoint is not None:
         args.checkpoint = str(encoder_file_from(args.checkpoint))
+        for line in adopt_encoder_shape(cfg, args.checkpoint, args.overrides):
+            print(line, flush=True)
     noise = args.noise
     if noise is None:
         noise = [float(cfg.ft.get("noise_std", 0.0))]

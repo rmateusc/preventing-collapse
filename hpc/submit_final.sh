@@ -52,6 +52,7 @@ barlow            s1   $C/train_activematter_barlow.yaml      -
 byol              s1   $C/train_activematter_byol.yaml        -
 twoscale-mean     abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_stats=mean
 twoscale-c2       abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_coeff=2
+conjoint-b8       a100w $C/train_activematter_conjoint.yaml    train.batch_size=8
 twoscale-b16      a100 $C/train_activematter_fall26.yaml      +model.loss=two_scale train.batch_size=16
 svreg-clip-b16    a100 $C/train_activematter_svreg_clip.yaml  train.batch_size=16
 infonce-pool-b16  a100 $C/train_activematter_infonce.yaml     train.batch_size=16
@@ -59,6 +60,7 @@ aninfonce-pool-b16 a100 $C/train_activematter_infonce.yaml    train.infonce.anis
 "
 # Stage abl: ablations of the two-scale criterion at batch 8 (clip vector without the std half; clip
 # weight 2, which is also the weight batch 16 gives through clip_scale_by_n).
+# conjoint-b8: the conjoint run at 8 clips per micro-batch (18.5 GB at this width on the A100).
 # Stage a100: the batch-32 experiments at 16 clips per micro-batch, which fits the 40 GB A100 of Cloud
 # Bursting (batch 8 used 12.3 GB). They are different experiments from the b32 ids, with their own names.
 # ids whose code path is new on this branch (the smoke group "new")
@@ -141,7 +143,7 @@ expand() {
 # hours ID BASE: the time limit of a run, as H:00:00 (wider model and PC_FINAL_TIME_SCALE included).
 hours() {
     local h=$2
-    [[ $1 == conjoint ]] && h=$(( h * WIDE_FACTOR ))
+    [[ $1 == conjoint* ]] && h=$(( h * WIDE_FACTOR ))
     h=$(( h * scale ))
     (( h <= 47 )) || h=47   # stay inside the 48 h QoS
     echo "$h:00:00"
