@@ -58,7 +58,13 @@ twoscale-b16      a100 $C/train_activematter_fall26.yaml      +model.loss=two_sc
 svreg-clip-b16    a100 $C/train_activematter_svreg_clip.yaml  train.batch_size=16
 infonce-pool-b16  a100 $C/train_activematter_infonce.yaml     train.batch_size=16
 aninfonce-pool-b16 a100 $C/train_activematter_infonce.yaml    train.infonce.anisotropic=true train.batch_size=16
+twoscale-n0       noise $C/train_activematter_fall26.yaml     +model.loss=two_scale train.noise_std=0
+twoscale-n025     noise $C/train_activematter_fall26.yaml     +model.loss=two_scale train.noise_std=0.25
+vicreg-n0         noise $C/train_activematter_fall26.yaml     train.noise_std=0
 "
+# Stage noise: the input noise of training. Every other row trains with the reference train.noise_std=1.0
+# and is scored on clean inputs; these rows train two-scale without noise and with a quarter of it, and
+# VICReg without noise as the baseline at the same setting. Batch 8: they fit the A100.
 # Stage abl: ablations of the two-scale criterion at batch 8 (clip vector without the std half; clip
 # weight 2, which is also the weight batch 16 gives through clip_scale_by_n).
 # conjoint-b8: the conjoint run at 8 clips per micro-batch (18.5 GB at this width on the A100).

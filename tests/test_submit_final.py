@@ -22,7 +22,7 @@ def table():
 
 def test_every_experiment_composes_and_selects_a_known_loss():
     rows = table()
-    assert len(rows) == 22
+    assert len(rows) == 25
     for name, (config, overrides) in rows.items():
         cfg = compose(str(toy.REPO / config), overrides)
         assert cfg.model.get("loss", None) in (None, "two_scale", "svreg", "infonce", "barlow", "byol"), name
@@ -50,5 +50,7 @@ def test_groups_and_errors():
     assert len(run("--dry-run", "smoke", "new").stdout.splitlines()) == 9
     assert len(run("--dry-run", "screen", "s1").stdout.splitlines()) == 9
     assert len(run("--dry-run", "screen", "a100").stdout.splitlines()) == 4
+    noise = run("--dry-run", "screen", "noise").stdout.splitlines()
+    assert len(noise) == 3 and sum("train.noise_std=0 " in line for line in noise) == 2
     assert run("--dry-run", "screen", "nope").returncode == 1
     assert run("--dry-run", "full", "byol", "x").returncode == 1
