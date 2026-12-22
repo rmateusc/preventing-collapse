@@ -1,0 +1,10 @@
+# Original supplied Gaussian matching, NOT the separate sigreg-fixes branch.
+defaults:
+  - train_activematter_large_common
+  - _self_
+
+model:
+  loss: gaussian_matching
+
+train:
+  run_name: large-gaussian-original-w1.5-d192-seed42-sim2-bcs1-slices1024

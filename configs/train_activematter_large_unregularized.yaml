@@ -1,0 +1,12 @@
+# Same prediction coefficient as the reference, with both VICReg penalties off.
+defaults:
+  - train_activematter_large_common
+  - _self_
+
+model:
+  loss: vicreg
+
+train:
+  std_coeff: 0
+  cov_coeff: 0
+  run_name: large-unregularized-w1.5-d192-seed42-sim2
