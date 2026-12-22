@@ -54,6 +54,10 @@ byol              s1   $C/train_activematter_byol.yaml        -
 twoscale-mean     abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_stats=mean
 twoscale-c2       abl  $C/train_activematter_fall26.yaml      +model.loss=two_scale train.clip_coeff=2
 conjoint-b8       a100w $C/train_activematter_conjoint.yaml    train.batch_size=8
+conjoint-b8-u4    a100w $C/train_activematter_conjoint.yaml    train.batch_size=8 train.target_global_batch_size=64
+conjoint-b8-u4-nosym a100w $C/train_activematter_conjoint.yaml    train.batch_size=8 train.target_global_batch_size=64 train.lie_aug.enabled=false
+conjoint-b8-u4-n025 a100w $C/train_activematter_conjoint.yaml    train.batch_size=8 train.target_global_batch_size=64 train.noise_std=0.25
+conjoint-b8-u4-c2 a100w $C/train_activematter_conjoint.yaml    train.batch_size=8 train.target_global_batch_size=64 train.clip_coeff=2
 twoscale-b16      a100 $C/train_activematter_fall26.yaml      +model.loss=two_scale train.batch_size=16
 svreg-clip-b16    a100 $C/train_activematter_svreg_clip.yaml  train.batch_size=16
 infonce-pool-b16  a100 $C/train_activematter_infonce.yaml     train.batch_size=16
@@ -68,6 +72,8 @@ vicreg-n0         noise $C/train_activematter_fall26.yaml     train.noise_std=0
 # Stage abl: ablations of the two-scale criterion at batch 8 (clip vector without the std half; clip
 # weight 2, which is also the weight batch 16 gives through clip_scale_by_n).
 # conjoint-b8: the conjoint run at 8 clips per micro-batch (18.5 GB at this width on the A100).
+# conjoint-b8-u4: the same at global batch 64 (4 times the updates), and its ablations: without the Lie
+# augmentation (nosym), a quarter of the input noise (n025), clip weight 2 (c2).
 # Stage a100: the batch-32 experiments at 16 clips per micro-batch, which fits the 40 GB A100 of Cloud
 # Bursting (batch 8 used 12.3 GB). They are different experiments from the b32 ids, with their own names.
 # ids whose code path is new on this branch (the smoke group "new")
