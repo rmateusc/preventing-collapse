@@ -22,7 +22,7 @@ def table():
 
 def test_every_experiment_composes_and_selects_a_known_loss():
     rows = table()
-    assert len(rows) == 25
+    assert len(rows) == 29
     for name, (config, overrides) in rows.items():
         cfg = compose(str(toy.REPO / config), overrides)
         assert cfg.model.get("loss", None) in (None, "two_scale", "svreg", "infonce", "barlow", "byol"), name

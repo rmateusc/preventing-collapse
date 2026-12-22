@@ -365,7 +365,8 @@ class Trainer:
             # [local] train.bcs_resample=true: one BCS for the whole run, so its projection directions change
             # every step (see BCS); kept on the trainer so preventing_collapse/resume.py can save and restore
             # its step. Default false = no persistent BCS = upstream's fixed directions, as in the
-            # gaussian_matching runs made so far (the branch sigreg-fixes had the default true).
+            # sigreg-pooled run s3anykzf; the token-level run 6iliwzzk (branch sigreg-fixes, where the
+            # default was true) resampled.
             self.bcs = None
             if self.train_cfg.get("bcs_resample", False):
                 self.bcs = BCS(num_slices=self.train_cfg.num_slices, seed=self.cfg.get("seed", None) or 0, resample=True)

@@ -156,7 +156,7 @@ class BCS(torch.nn.Module):
     # directions change every training step (as in LeJEPA); upstream built a new BCS per call, so step
     # was always 0 and the same directions were reused forever. All DDP ranks advance it in lockstep.
     # `seed` (the run's seed, or 0) offsets it so different seeds also draw different directions.
-    # `resample=False` keeps the step at 0, i.e. upstream's fixed directions (for A/B comparisons).
+    # `resample=False` keeps the step at 0 and seeds with 0, i.e. upstream's fixed directions.
     def __init__(self, num_slices=1024, seed=0, resample=True):
         super().__init__()
         self.num_slices = num_slices
@@ -194,9 +194,10 @@ class BCS(torch.nn.Module):
             g = torch.Generator(device=dev)
             # mixed into 32 bits: the CPU generator ignores the upper 32 bits of a seed.
             # hash() of an int tuple is deterministic (not randomized per process), so all DDP ranks agree.
-            # [merge] seed 0 at step 0 keeps upstream's manual_seed(0): the fallback of vicreg_loss_bcs
-            # (no persistent BCS) then draws exactly the directions of the runs made before this fix.
-            mixed = hash((self.seed, self.step)) & 0xFFFFFFFF if (self.seed or self.step) else 0
+            # [merge] resample=False is upstream's manual_seed(0) exactly (the step stays 0): the fallback
+            # of vicreg_loss_bcs then draws the directions of the runs made without a persistent BCS.
+            # With resample=True the seeding is that of the branch sigreg-fixes (run 6iliwzzk), step 0 included.
+            mixed = hash((self.seed, self.step)) & 0xFFFFFFFF if self.resample else 0
             g.manual_seed(mixed)
             proj_shape = (views.size(2), self.num_slices)
             A = torch.randn(proj_shape, device=dev, generator=g)
@@ -219,7 +220,7 @@ def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, pool="flatten",
     # [local] pass a persistent `bcs` to resample the directions (Trainer does with train.bcs_resample);
     # the fallback reproduces upstream's fixed directions
     if bcs is None:
-        bcs = BCS(num_slices=num_slices)
+        bcs = BCS(num_slices=num_slices, resample=False)
 
     sim_loss = F.mse_loss(x, y)
 

@@ -52,8 +52,9 @@ train:
   # bcs_scale_by_n: false
   # [local] SIGReg: new random projection directions every step (true, as in LeJEPA) or upstream's
   # fixed directions (false). Only for model.loss=gaussian_matching. Commented, with the code default
-  # false: the gaussian_matching runs we report (sigreg-pooled s3anykzf, sigreg-full uszimyus) used the
-  # fixed directions, and a new key would change the resume signature. Turn on: +train.bcs_resample=true
+  # false: sigreg-pooled s3anykzf and sigreg-full uszimyus used the fixed directions, and a new key
+  # would change the resume signature. The token-level run 6iliwzzk (branch sigreg-fixes) resampled:
+  #   +model.loss=gaussian_matching +train.bcs_resample=true
   # bcs_resample: false
   predict_n_steps: false
   lr_scheduler: "cosine"
