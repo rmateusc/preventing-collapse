@@ -10,8 +10,7 @@ Earlier probes did report on the test split, before the probe's validation-only 
 2026-12-06) was in the code they ran from: six runs of 2026-11-26 (set-up checks and random encoders) and
 six of 2026-12-10 to 12-12 (`db5ifs0v`, `a2bklkox`, `zamiw01d`, `vr1pn2bv`, `5qh12piz`, `tdd4txr9`; branches
 that did not contain `ec2ef79`). Their configs have no `report_split` and count 1,924 test windows. They
-are not among the files here; see `docs/final_experiments.md` and the compliance checklist of the
-repository README.
+are not among the files here; see `docs/final_experiments.md` and `docs/probing.md`.
 
 ```
 artifacts/

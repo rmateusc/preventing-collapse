@@ -3,9 +3,8 @@
 Final project for Deep Learning (Fall 2026): an anti-collapse criterion for a JEPA trained from
 scratch on The Well `active_matter` dataset, compared with VICReg, SIGReg and no anti-collapse term.
 A frozen encoder is evaluated by a linear probe and kNN regression of the simulation parameters
-(alpha, zeta). The course's project brief (`project.pdf`) is not part of this repository. The commands
-are under [Reproduce](#reproduce); the brief's requirements are mapped to files in the
-[Compliance checklist](#compliance-checklist).
+(alpha, zeta). The commands are under [Reproduce](#reproduce); the shipped weights and logs are in
+[`artifacts/`](artifacts/README.md).
 
 ## Our criterion
 
@@ -245,31 +244,7 @@ a GPU count records 1):
 13 of the 84 training runs used fp16 autocast (`perf.amp=fp16`); none of them is shipped. Queue time
 and jobs that never started a wandb run are not in these numbers.
 
-## Compliance checklist
-
-Rows without a status are satisfied by what they name.
-
-| requirement of the brief | where | status |
-| --- | --- | --- |
-| Reproducible code for the criterion | `TwoScaleLoss` in `physics_jepa/model.py`, `preventing_collapse/lie_aug.py`; `tests/test_two_scale.py`, `tests/test_lie_aug.py` | |
-| Configs | `configs/train_activematter_fall26.yaml`, `configs/train_activematter_conjoint.yaml`, the table in `hpc/submit_final.sh` | |
-| Saved backbone weights | `artifacts/weights/`: `ConvEncoder_29.pth` and `config.yaml` of the five models (51 MB); `artifacts/README.md` lists their SHA-256, equal to what the probe runs recorded | |
-| Logs | `artifacts/logs/`, wandb project | |
-| Script to run evaluation | `preventing_collapse/probe.py`; `scripts/export_npz.py` + `score.py`; `scripts/score_all.sh` | |
-| Environment file | [`ENV.md`](ENV.md), `requirements.txt`, `uv.lock` | |
-| (1) Seeds, determinism flags, seeds in logs | [Seeds, checkpoints, preemption](#seeds-checkpoints-preemption) | seeds fixed and logged; no determinism flags set |
-| (2) Criterion definition and coefficients; encoder / predictor changes | [Our criterion](#our-criterion) | |
-| (3) Diff against the baseline incl. configuration; command lines | [Repository map](#repository-map-and-diff-against-the-baseline), [Reproduce](#reproduce) | |
-| (4) Compute accounting: GPUs, hours, peak memory, mixed precision | [Compute accounting](#compute-accounting) | peak memory of the no-term run not recorded |
-| (5) Representation learning and probing separated | `preventing_collapse/train.py` vs `preventing_collapse/probe.py`; separate jobs and wandb runs | |
-| (6) No pretrained weights, no data other than active_matter | Every run builds the encoder from random initialisation and reads only `configs/dataset/active_matter.yaml`; nothing downloads weights; `train.encoder_path` is unset in every config. Kept from upstream and called by nothing here: the MPP and DISCO baseline scripts (`physics_jepa/baselines/`, they would read an external checkpoint / external latents given on the command line), the VideoMAE finetuner, other datasets' configs. Details: [`docs/baseline_diff.md`](docs/baseline_diff.md#unused-upstream-code) | |
-| Trained from scratch; labels not used in training | [Stage 1](#stage-1-train-the-encoder-no-labels), "Labels" | |
-| Frozen encoder; single linear layer and kNN; z-scored alpha, zeta; MSE | [Stage 2](#stage-2-evaluate-a-frozen-encoder) | |
-| Validation for selection, test only for the final evaluation | Probe development mode vs `--final`; `score.py` vs `score.py --test`. What happened: the probe got its validation-only mode in commit `ec2ef79` (2026-12-06). Before it, six set-up-check probes of 2026-11-26 reported on the test split (`docs/probing.md`). After it, six probes of 2026-12-10 to 12-12 (`db5ifs0v`, `a2bklkox`, `zamiw01d`, `vr1pn2bv`, `5qh12piz`, `tdd4txr9`) ran from branches without that commit and also reported on the test split; the criteria table of `docs/final_experiments.md`, from which "two-scale is the best criterion so far" was concluded, uses five of them. Every probe made after 2026-12-12 (and 56 of the 76 in total) is development mode, the shipped encoders were compared with development-mode probes, and no final test evaluation has been run. The report must carry the same disclosure. | **partial — disclosed** |
-| Model under 100M parameters | 2.86M and 6.26M (encoder + predictor) | |
-| `#SBATCH --requeue`, checkpoint / restart | [Seeds, checkpoints, preemption](#seeds-checkpoints-preemption) | training jobs only, by design |
-| Baselines: VICReg, SIGReg, no anti-collapse term | [Stage 1](#stage-1-train-the-encoder-no-labels), "What the baselines are, and are not" | **partial**: reference width only; SIGReg is a pooled variant; no-term run from a fork |
-| Experiment tracking (W&B) | `preventing_collapse/tracking.py`, [`docs/tracking.md`](docs/tracking.md) | |
+## Documentation
 
 Further documentation is in [`docs/`](docs/): `setup.md`, `training.md`, `probing.md`, `tracking.md`,
 `performance.md` (speed tiers, mixed-precision study), `baseline_diff.md`, `final_experiments.md`,
