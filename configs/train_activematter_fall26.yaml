@@ -37,6 +37,14 @@ train:
   clip_coeff: 1.0
   clip_stats: meanstd
   clip_scale_by_n: true
+  # [local] SIGReg (model.loss=gaussian_matching) options, defaults = upstream. See vicreg_loss_bcs.
+  # bcs_pool: "flatten" (whole map per sample) or "mean" (one 128-dim vector per sample, as in LeJEPA / LeWM)
+  # bcs_scale_by_n: multiply the Epps-Pulley statistic by the batch size, as in the papers' code
+  # Left commented so that the composed default config (and with it the resume signature of the runs
+  # already made) is unchanged; the code defaults are these values. Set them with a leading "+":
+  #   +model.loss=gaussian_matching +train.bcs_pool=mean +train.bcs_scale_by_n=true
+  # bcs_pool: flatten
+  # bcs_scale_by_n: false
   predict_n_steps: false
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
