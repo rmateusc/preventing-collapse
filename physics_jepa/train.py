@@ -360,10 +360,18 @@ class Trainer:
             raise ValueError(f"Invalid model objective: {self.cfg.model.objective}")
         
         if 'loss' in self.cfg.model and self.cfg.model.loss == 'gaussian_matching':
-            from .model import vicreg_loss_bcs
+            from .model import vicreg_loss_bcs, BCS
             from functools import partial
+            # [local] train.bcs_resample=true: one BCS for the whole run, so its projection directions change
+            # every step (see BCS); kept on the trainer so preventing_collapse/resume.py can save and restore
+            # its step. Default false = no persistent BCS = upstream's fixed directions, as in the
+            # gaussian_matching runs made so far (the branch sigreg-fixes had the default true).
+            self.bcs = None
+            if self.train_cfg.get("bcs_resample", False):
+                self.bcs = BCS(num_slices=self.train_cfg.num_slices, seed=self.cfg.get("seed", None) or 0, resample=True)
             loss_fn = partial(vicreg_loss_bcs, sim_coeff=self.train_cfg.sim_coeff, bcs_coeff=self.train_cfg.bcs_coeff, num_slices=self.train_cfg.num_slices,
-                              pool=self.train_cfg.get("bcs_pool", "flatten"), scale_by_n=self.train_cfg.get("bcs_scale_by_n", False))
+                              pool=self.train_cfg.get("bcs_pool", "flatten"), scale_by_n=self.train_cfg.get("bcs_scale_by_n", False),
+                              bcs=self.bcs)
         # [local] our criterion: VICReg on positions + SIGReg on clip vectors (see TwoScaleLoss)
         if 'loss' in self.cfg.model and self.cfg.model.loss == 'two_scale':
             from .model import TwoScaleLoss

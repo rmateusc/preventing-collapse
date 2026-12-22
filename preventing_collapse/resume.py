@@ -40,7 +40,8 @@ RESUME_FILE = "last.pt"
 PREV_FILE = "last.prev.pt"
 DATE_SUFFIX = r"_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
 # train.* keys that change how often things are logged / saved, not what is computed
-NON_DEFINING_TRAIN_KEYS = ("report_every", "save_every", "save_every_steps", "resume_save_every_steps")
+NON_DEFINING_TRAIN_KEYS = ("report_every", "save_every", "save_every_steps", "resume_save_every_steps",
+                          "wandb_log_weights")
 
 
 class ResumeError(RuntimeError):
@@ -221,7 +222,31 @@ class ResumableMixin:
         self._step_offset = 0
         if self.rank == 0:
             self._save_resume_checkpoint(epoch)
+            self._log_weights_artifact(epoch)
         super().on_epoch_end(epoch)
+
+    def _log_weights_artifact(self, epoch):
+        """Upload the weight files upstream just wrote for `epoch` (every `save_every` epochs) to wandb.
+
+        One artifact per run (`<run name>-weights`, type "model"), a new version per save, aliased
+        `epoch<N>` and `latest`. Opt-in: `+train.wandb_log_weights=true` (default off, as in the final runs).
+        """
+        run = wandb.run
+        if run is None or not self.train_cfg.get("wandb_log_weights", False):
+            return
+        components, _, _, run_dir, _ = self._ckpt_refs
+        files = [run_dir / f"{c.__class__.__name__}_{epoch}.pth" for c in components]
+        files = [f for f in files if f.is_file()]
+        if not files:  # not a save epoch
+            return
+        name = re.sub(r"[^A-Za-z0-9._-]", "-", f"{run_name_of(self.cfg)}-weights")
+        artifact = wandb.Artifact(name, type="model", metadata={"epoch": epoch, "seed": self.cfg.get("seed", None),
+                                                                "git": self._git_at_start()})
+        for f in files:
+            artifact.add_file(str(f))
+        artifact.add_file(str(run_dir / "config.yaml"))
+        run.log_artifact(artifact, aliases=[f"epoch{epoch}", "latest"])
+        print(f"logged {[f.name for f in files]} to wandb artifact {name}:epoch{epoch}", flush=True)
 
     def _epoch_length(self):
         return epoch_length(len(self.train_loader), self.train_cfg)
@@ -261,6 +286,8 @@ class ResumableMixin:
             "optimizer": optimizer.state_dict(),
             "lr_scheduler": None if lr_scheduler is None else {"idx": lr_scheduler.idx, "len": len(lr_scheduler.schedule)},
             "tracker": self.tracker.state_dict(),
+            # SIGReg (model.loss=gaussian_matching): position in the sequence of random projections
+            "bcs_step": None if getattr(self, "bcs", None) is None else self.bcs.step,
             "wandb": None if run is None else {"id": run.id, "name": run.name, "group": run.group, "project": run.project,
                                                "entity": run.entity, "url": run.url},
             # which code wrote these weights (read by preventing_collapse.probe); taken once, at the first save
@@ -315,6 +342,8 @@ class ResumableMixin:
         if sched is not None:
             lr_scheduler.idx = sched["idx"]
         self.tracker.load_state_dict(state.get("tracker", {}))
+        if getattr(self, "bcs", None) is not None and state.get("bcs_step") is not None:
+            self.bcs.step = int(state["bcs_step"])
         saved_perf, now_perf = (state.get("config") or {}).get("perf"), _plain(self.cfg).get("perf")
         if saved_perf != now_perf:  # allowed: checkpoints are interchangeable between perf settings
             print(f"note: the checkpoint was written with perf={saved_perf}, this run uses perf={now_perf}", flush=True)

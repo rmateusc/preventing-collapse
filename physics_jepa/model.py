@@ -152,9 +152,16 @@ def vicreg_loss(
 
 # randall's method: match distribution of embeddings to isotropic Gaussian
 class BCS(torch.nn.Module):
-    def __init__(self, num_slices=1024):
+    # [local] `step` picks the random projection directions. It must persist across calls so the
+    # directions change every training step (as in LeJEPA); upstream built a new BCS per call, so step
+    # was always 0 and the same directions were reused forever. All DDP ranks advance it in lockstep.
+    # `seed` (the run's seed, or 0) offsets it so different seeds also draw different directions.
+    # `resample=False` keeps the step at 0, i.e. upstream's fixed directions (for A/B comparisons).
+    def __init__(self, num_slices=1024, seed=0, resample=True):
         super().__init__()
         self.num_slices = num_slices
+        self.seed = int(seed)
+        self.resample = bool(resample)
         self.step = 0
 
     @staticmethod
@@ -185,15 +192,22 @@ class BCS(torch.nn.Module):
         with torch.no_grad():
             dev = views.device
             g = torch.Generator(device=dev)
-            g.manual_seed(self.step)
+            # mixed into 32 bits: the CPU generator ignores the upper 32 bits of a seed.
+            # hash() of an int tuple is deterministic (not randomized per process), so all DDP ranks agree.
+            # [merge] seed 0 at step 0 keeps upstream's manual_seed(0): the fallback of vicreg_loss_bcs
+            # (no persistent BCS) then draws exactly the directions of the runs made before this fix.
+            mixed = hash((self.seed, self.step)) & 0xFFFFFFFF if (self.seed or self.step) else 0
+            g.manual_seed(mixed)
             proj_shape = (views.size(2), self.num_slices)
             A = torch.randn(proj_shape, device=dev, generator=g)
             A /= A.norm(p=2, dim=0)
         views_A = views @ A
-        self.step += 1
+        # [local] advance only on training calls: validation (under no_grad) reuses the current directions
+        if self.resample and torch.is_grad_enabled():
+            self.step += 1
         return sum(self.epps_pulley(v).mean() for v in views_A) / len(views)
 
-def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, pool="flatten", scale_by_n=False):
+def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, pool="flatten", scale_by_n=False, bcs=None):
     """x, y: (B, C, T, H, W). The prediction loss always uses the full maps.
 
     [local] Two options, both off by default (= upstream), following LeJEPA (arXiv 2511.08544) and LeWM:
@@ -202,7 +216,10 @@ def vicreg_loss_bcs(x, y, sim_coeff, bcs_coeff, num_slices=1024, pool="flatten",
       scale_by_n=True  multiply the Epps-Pulley statistic by the number of samples N, as the papers' code
                        does (EP = N * integral); without it the regularizer is N times weaker.
     """
-    bcs = BCS(num_slices=num_slices)
+    # [local] pass a persistent `bcs` to resample the directions (Trainer does with train.bcs_resample);
+    # the fallback reproduces upstream's fixed directions
+    if bcs is None:
+        bcs = BCS(num_slices=num_slices)
 
     sim_loss = F.mse_loss(x, y)
 

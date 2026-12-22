@@ -20,6 +20,11 @@ train:
   target_global_batch_size: 256
   report_every: 100
   save_every: 2
+  # [local] also upload the weight files written every `save_every` epochs to wandb, as versions of
+  # the model artifact `<run name>-weights` (aliases epoch<N>, latest). See preventing_collapse/resume.py.
+  # Commented, with the code default false (the final runs did not upload weights). Turn on with
+  # +train.wandb_log_weights=true.
+  # wandb_log_weights: false
   # [local] also write the resumable <run dir>/last.pt every this many steps (it is always written at
   # the end of each epoch). ~100 steps is 5-6 min on the DGX Spark. null = end of epoch only.
   # Read by preventing_collapse/resume.py; does not affect the upstream weight files above.
@@ -45,6 +50,11 @@ train:
   #   +model.loss=gaussian_matching +train.bcs_pool=mean +train.bcs_scale_by_n=true
   # bcs_pool: flatten
   # bcs_scale_by_n: false
+  # [local] SIGReg: new random projection directions every step (true, as in LeJEPA) or upstream's
+  # fixed directions (false). Only for model.loss=gaussian_matching. Commented, with the code default
+  # false: the gaussian_matching runs we report (sigreg-pooled s3anykzf, sigreg-full uszimyus) used the
+  # fixed directions, and a new key would change the resume signature. Turn on: +train.bcs_resample=true
+  # bcs_resample: false
   predict_n_steps: false
   lr_scheduler: "cosine"
   lr_scheduler_warmup_epochs: 2
