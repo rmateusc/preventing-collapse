@@ -53,6 +53,13 @@ Behaviour that differs from upstream: all runs go to one wandb project (see Trac
 contains `seed` get the tag `seeds` instead of a separate project. A tracked run also stops at the
 start, with a clear error, if `out_path` is not writable (upstream fails at the first checkpoint).
 
+## Multilevel spectral objective
+
+The opt-in `model.loss=multilevel_spectral` objective adds separate absolute variance
+and spectral-uniformity penalties at channel and sample levels. It uses the shared
+training, tracking, recovery and reference performance framework. See
+[objective equations, bounded sanity command and integration limits](docs/spectral_regularizer.md).
+
 ## Setup
 
 Step by step from nothing to a first training run. Do "Accounts" once, then "On the course's
