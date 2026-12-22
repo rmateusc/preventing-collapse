@@ -133,3 +133,18 @@ Added 2026-12-21; these notes accompany the commands under "Reproduce" in the [R
   ```
 - More ids of `hpc/submit_final.sh`: `full twoscale`, `full conjoint-b8`, `full conjoint-b8-u4 0 1 2`
   (seeds), `screen ID` (6 epochs), `long ID` (60 epochs), `smoke ID` (200 steps); `list` prints them all.
+
+## Workstation pipelines (added 2026-12-21)
+
+Two unattended pipelines written for gb3050's DGX Spark (one job at a time, under the thermal guard);
+they came in with the branches `exp-final-f16` and `slow-svreg`:
+
+- `scripts/f16_pipeline.sh`: two-scale + Lie augmentation at 16 frames
+  (`configs/train_activematter_two_scale_lieaug.yaml` with `dataset.num_frames=16`): smoke, 6 epochs,
+  30 epochs at global batch 64, 60 epochs, each followed by a development-mode probe and `score.py` on
+  validation. `--dry-run` prints the plan. With 16 frames the splits have fewer windows, so these
+  numbers are not comparable with the 4-frame tables.
+- `scripts/slow_svreg_pipeline.sh` and `scripts/svreg_two_sided_run.sh`: Slow SVReg
+  (`configs/train_activematter_slow_svreg.yaml`; `svreg.slow_dims`, `svreg.slow_coeff`) and the
+  `svreg.two_sided` option, described in `docs/svreg.md`. `svreg_two_sided_run.sh` has the output
+  path of that machine written in it. No tracked results document cites these runs.
