@@ -1,5 +1,13 @@
 # Controlled model capacity scaling
 
+> **Status at consolidation (2026-12-21).** This is the protocol as written on the branch
+> `model-capacity-scaling`. The `configs/train_activematter_large_*.yaml` files and their test are on
+> `main`; the three 30-epoch runs in wandb (`g24waz1c`, `b6mc7tkn`, `40gj4a8d`) were trained with
+> these configs through the normal training entry point. `train_activematter_large_common.yaml` sets
+> `wandb.mode: offline`. The modules `preventing_collapse.capacity*`, the launchers in `scripts/hpc/`,
+> `configs/capacity_evaluation_protocol.json`, the execution commands and their tests, which the text
+> below refers to, were not used by any logged run and stayed on the branch.
+
 ## Scope and provenance
 
 Branch `model-capacity-scaling` starts at the requested unified repository reference
