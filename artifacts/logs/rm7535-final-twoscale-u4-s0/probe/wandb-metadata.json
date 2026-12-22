@@ -1,0 +1,87 @@
+{
+ "os": "Linux-5.14.0-687.24.1.el9_8.x86_64-x86_64-with-glibc2.35",
+ "python": "CPython 3.11.18",
+ "startedAt": "2026-12-19T21:22:56.048912Z",
+ "args": [
+  "configs/train_activematter_fall26.yaml",
+  "--checkpoint",
+  "/scratch/rm7535/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-rm7535-final-twoscale-u4-s0_2026-12-18_14-41-27/ConvEncoder_29.pth",
+  "wandb.tags=[probe,final]"
+ ],
+ "program": "-m preventing_collapse.probe",
+ "git": {
+  "remote": "git@github.com:rmateusc/preventing-collapse.git",
+  "commit": "6ad0add352724650d7782056f752b9083bfc5c21"
+ },
+ "root": "/scratch/rm7535/preventing-collapse",
+ "host": "b-19-11",
+ "executable": "/ext3/venv/bin/python",
+ "cpu_count": 6,
+ "cpu_count_logical": 12,
+ "gpu": "NVIDIA A100-SXM4-40GB",
+ "gpu_count": 1,
+ "disk": {
+  "/": {
+   "total": "15975645184",
+   "used": "6395109376"
+  }
+ },
+ "memory": {
+  "total": "89078374400"
+ },
+ "cpu": {
+  "model": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+ },
+ "gpu_nvidia": [
+  {
+   "name": "NVIDIA A100-SXM4-40GB",
+   "memoryTotal": "42949672960",
+   "cudaCores": 6912,
+   "architecture": "Ampere",
+   "uuid": "GPU-496d2b75-3bba-39ce-caf1-68e47e6f29c8",
+   "pciBusId": "00000000:00:04.0",
+   "numaNode": 0
+  }
+ ],
+ "cudaVersion": "13.3",
+ "slurm": {
+  "cluster_name": "slurm-cloud",
+  "conf": "/opt/slurm/data/slurmd/conf-cache/slurm.conf",
+  "cpus_on_node": "12",
+  "cpus_per_task": "8",
+  "gpus_on_node": "1",
+  "gtids": "0",
+  "job_account": "ds_ga_1008_002-2026fa",
+  "job_cpus_per_node": "12",
+  "job_end_time": "1797722546",
+  "job_gpus": "0",
+  "job_id": "85426",
+  "job_name": "pc-probe-final-twoscale-u4-s0-e29",
+  "job_nodelist": "b-19-11",
+  "job_num_nodes": "1",
+  "job_partition": "c12m85-a100-1",
+  "job_qos": "normal",
+  "job_start_time": "1797715346",
+  "job_user": "rm7535",
+  "jobid": "85426",
+  "localid": "0",
+  "mem_per_node": "65536",
+  "nnodes": "1",
+  "nodeid": "0",
+  "nodelist": "b-19-11",
+  "nprocs": "1",
+  "ntasks": "1",
+  "oom_kill_step": "0",
+  "open_mode": "a",
+  "prio_process": "0",
+  "procid": "0",
+  "submit_dir": "/home/rm7535/preventing-collapse",
+  "submit_host": "b-10-3",
+  "task_pid": "6668",
+  "tasks_per_node": "1",
+  "topology_addr": "b-19-11",
+  "topology_addr_pattern": "node",
+  "tres_per_task": "cpu=8"
+ },
+ "writerId": "01a2902f-b7ef-7457-8472-7dfcd6932784"
+}

@@ -93,7 +93,7 @@ def check_gpu(compile_too):
     props = torch.cuda.get_device_properties(0)
     report(True, "CUDA", f"{props.name}, {props.total_memory / 2**30:.0f} GiB, capability {props.major}.{props.minor}, "
                          f"cuDNN {torch.backends.cudnn.version()}")
-    # the layer that dominates the reference step (README "Speed"): native depthwise 7x7x7 Conv3d
+    # the layer that dominates the reference step (docs/performance.md): native depthwise 7x7x7 Conv3d
     conv = torch.nn.Conv3d(128, 128, 7, padding=3, groups=128).cuda()
     x = torch.randn(8, 128, 2, 28, 28, device="cuda", requires_grad=True)
     for _ in range(2):

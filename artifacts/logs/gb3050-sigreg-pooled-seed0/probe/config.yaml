@@ -1,0 +1,424 @@
+_wandb:
+    value:
+        cli_version: 0.31.2
+        e:
+            01a28aa5-a6ff-7e34-a134-8517059fe6a8:
+                args:
+                    - configs/train_activematter_fall26.yaml
+                    - --checkpoint
+                    - /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth
+                    - wandb.tags=[probe,final]
+                cpu:
+                    model: Intel(R) Xeon(R) CPU @ 2.20GHz
+                cpu_count: 6
+                cpu_count_logical: 12
+                cudaVersion: "13.3"
+                disk:
+                    /:
+                        total: "15975645184"
+                        used: "6395092992"
+                executable: /ext3/venv/bin/python
+                git:
+                    commit: 853fed4630c7fe467c4ac80ec5b46a90c5868d85
+                    remote: git@github.com:rmateusc/preventing-collapse.git
+                gpu: NVIDIA A100-SXM4-40GB
+                gpu_count: 1
+                gpu_nvidia:
+                    - architecture: Ampere
+                      cudaCores: 6912
+                      memoryTotal: "42949672960"
+                      name: NVIDIA A100-SXM4-40GB
+                      numaNode: 0
+                      pciBusId: "00000000:00:04.0"
+                      uuid: GPU-564b0bae-473b-3266-0dc5-6341f4e1d05b
+                host: b-19-29
+                memory:
+                    total: "89078366208"
+                os: Linux-5.14.0-687.24.1.el9_8.x86_64-x86_64-with-glibc2.35
+                program: -m preventing_collapse.probe
+                python: CPython 3.11.18
+                root: /scratch/gb3050/preventing-collapse
+                slurm:
+                    cluster_name: slurm-cloud
+                    conf: /opt/slurm/data/slurmd/conf-cache/slurm.conf
+                    cpus_on_node: "12"
+                    cpus_per_task: "8"
+                    gpus_on_node: "1"
+                    gtids: "0"
+                    job_account: ds_ga_1008_002-2026fa
+                    job_cpus_per_node: "12"
+                    job_end_time: "1797629599"
+                    job_gpus: "0"
+                    job_id: "84363"
+                    job_name: pc-probe-sigreg-pooled-seed0-e29
+                    job_nodelist: b-19-29
+                    job_num_nodes: "1"
+                    job_partition: c12m85-a100-1
+                    job_qos: normal
+                    job_start_time: "1797622399"
+                    job_user: gb3050
+                    jobid: "84363"
+                    localid: "0"
+                    mem_per_node: "65536"
+                    nnodes: "1"
+                    nodeid: "0"
+                    nodelist: b-19-29
+                    nprocs: "1"
+                    ntasks: "1"
+                    oom_kill_step: "0"
+                    open_mode: a
+                    prio_process: "0"
+                    procid: "0"
+                    submit_dir: /home/gb3050/preventing-collapse
+                    submit_host: b-9-4
+                    task_pid: "4688"
+                    tasks_per_node: "1"
+                    topology_addr: b-19-29
+                    topology_addr_pattern: node
+                    tres_per_task: cpu=8
+                startedAt: "2026-12-18T19:34:01.641052Z"
+                writerId: 01a28aa5-a6ff-7e34-a134-8517059fe6a8
+        m:
+            - "1": trainer/global_step
+              "6":
+                - 3
+              "7": []
+            - "2": train/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": val/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": repr/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": perf/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": sys/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": trainer/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": probe/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+        python_version: 3.11.18
+        t:
+            "1":
+                - 1
+                - 5
+                - 41
+                - 49
+                - 50
+                - 53
+                - 63
+            "2":
+                - 1
+                - 5
+                - 41
+                - 49
+                - 50
+                - 53
+                - 63
+            "3":
+                - 3
+                - 7
+                - 13
+                - 15
+                - 16
+                - 62
+                - 78
+            "4": 3.11.18
+            "5": 0.31.2
+            "8":
+                - 17
+            "12": 0.31.2
+            "13": linux-x86_64
+cache_path:
+    value: /scratch/gb3050/preventing-collapse/dataset_cache
+dataset:
+    value:
+        name: active_matter
+        num_chans: 11
+        num_frames: 4
+        num_frames_per_patch: 2
+        offset: 1
+        resolution: 224
+dry_run:
+    value: false
+env:
+    value:
+        argv:
+            - /home/gb3050/preventing-collapse/preventing_collapse/probe.py
+            - configs/train_activematter_fall26.yaml
+            - --checkpoint
+            - /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth
+            - wandb.tags=[probe,final]
+        cuda: "13.2"
+        cudnn: 92600
+        gpu: NVIDIA A100-SXM4-40GB
+        host: b-19-29
+        machine: x86_64
+        python: 3.11.18
+        torch: 2.15.0+cu132
+ft:
+    value:
+        batch_size: 32
+        distributed: false
+        embeddings_dir: ./embeddings
+        head_type: linear
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 0
+        noise_std: 0
+        num_epochs: 100
+        pooling: mean
+        report_every: 100
+        run_name: probe-linear-mean-active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0-ConvEncoder_29
+        save_every: 10
+        task: regression
+        trained_model_path: /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth
+        use_attentive_pooling: false
+        weight_decay: 0.01
+git:
+    value:
+        branch: exp-final
+        code_state:
+            bytes: 0
+            file: code_state.patch
+            included_untracked: []
+            sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+            skipped_untracked: []
+            truncated: false
+        commit: 853fed4630c7fe467c4ac80ec5b46a90c5868d85
+        dirty: false
+        dirty_files: []
+model:
+    value:
+        dims:
+            - 16
+            - 32
+            - 64
+            - 128
+            - 128
+        name: cnn
+        num_res_blocks:
+            - 3
+            - 3
+            - 3
+            - 9
+            - 3
+        objective: jepa
+out_path:
+    value: /scratch/gb3050/preventing-collapse/checkpoints
+perf:
+    value:
+        amp: none
+        amp_growth_interval: 2000
+        amp_init_scale: null
+        channels_last: false
+        compile: false
+        cudnn_benchmark: false
+        cudnn_tf32: null
+        depthwise3d: native
+        depthwise3d_group_width: 1
+        matmul_precision: null
+probe:
+    value:
+        embedding_cache:
+            clean:
+                dir: /scratch/gb3050/preventing-collapse/dataset_cache/embeddings/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30__ConvEncoder_29__clean__7081ba703974b3e3
+                hit: true
+                key: 7081ba703974b3e3
+                key_info:
+                    batch_size_if_truncated: null
+                    dataset:
+                        name: active_matter
+                        num_chans: 11
+                        num_examples: null
+                        num_frames: 4
+                        offset: 1
+                        resolution: 224
+                    dataset_fingerprint: 6498b462523c61c909146b2936fe5214ca695522175c0bd1eca7e707019a11e6
+                    encoder_sha256: 3f83cbfa82a8e92ceb8614a7fba2390404faa86328c79287f53beaa147b0596d
+                    fields: null
+                    format: 2
+                    max_batches: null
+                    model:
+                        dims:
+                            - 16
+                            - 32
+                            - 64
+                            - 128
+                            - 128
+                        num_res_blocks:
+                            - 3
+                            - 3
+                            - 3
+                            - 9
+                            - 3
+                    noise_std: 0
+                    seed_if_noisy: null
+                seconds: 10.996101721000002
+            noise1:
+                dir: /scratch/gb3050/preventing-collapse/dataset_cache/embeddings/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30__ConvEncoder_29__noise1__2e03b3b44d6fabd5
+                hit: true
+                key: 2e03b3b44d6fabd5
+                key_info:
+                    batch_size_if_truncated: null
+                    dataset:
+                        name: active_matter
+                        num_chans: 11
+                        num_examples: null
+                        num_frames: 4
+                        offset: 1
+                        resolution: 224
+                    dataset_fingerprint: 6498b462523c61c909146b2936fe5214ca695522175c0bd1eca7e707019a11e6
+                    encoder_sha256: 3f83cbfa82a8e92ceb8614a7fba2390404faa86328c79287f53beaa147b0596d
+                    fields: null
+                    format: 2
+                    max_batches: null
+                    model:
+                        dims:
+                            - 16
+                            - 32
+                            - 64
+                            - 128
+                            - 128
+                        num_res_blocks:
+                            - 3
+                            - 3
+                            - 3
+                            - 9
+                            - 3
+                    noise_std: 1
+                    seed_if_noisy: 42
+                seconds: 12.264747296999985
+        encoder_sha256: 3f83cbfa82a8e92ceb8614a7fba2390404faa86328c79287f53beaa147b0596d
+        final: false
+        head_dir: /scratch/gb3050/preventing-collapse/checkpoints/probe-linear-mean-active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0-ConvEncoder_29_2026-12-18_14-34-14
+        label_stats:
+            means:
+                - -3
+                - 9
+            stds:
+                - 1.41
+                - 5.16
+        map_shape:
+            - 128
+            - 14
+            - 14
+        noise_conditions:
+            - 0
+            - 1
+        num_examples:
+            test: 888
+            train: 12950
+            val: 888
+        num_head_params: 258
+        poolings:
+            - mean
+            - meanstd
+            - grid2
+            - grid7
+        pretrain:
+            checkpoint: /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth
+            checkpoint_file_sha256: 7a71f4f5e5d8f99e739c74a9293a4f98990925e4d7bc9b0fb9cf312c356ec149
+            encoder_matches_last_pt: true
+            epoch_of_last_pt: 29
+            git_commit: 2d48db83375410986a7cf2f639713be1f21f58f2
+            git_dirty: false
+            perf:
+                amp: none
+                amp_growth_interval: 2000
+                amp_init_scale: null
+                channels_last: false
+                compile: false
+                cudnn_benchmark: false
+                cudnn_tf32: null
+                depthwise3d: conv2d
+                depthwise3d_group_width: 1
+                matmul_precision: null
+            run_dir: /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30
+            seed: 0
+            train_noise_std: 1
+            train_run_name: gb3050-sigreg-pooled-seed0
+            wandb:
+                entity: preventing-collapse
+                group: active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0
+                id: s3anykzf
+                name: active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0
+                project: experiment
+                url: https://forge.coreweave.com/wandb/preventing-collapse/experiment/runs/s3anykzf
+        random_init: false
+        report_split: valid-half
+        shuffle_labels: false
+        targets:
+            - alpha
+            - zeta
+        upstream_head:
+            condition: clean
+            pooling: mean
+            type: linear
+run:
+    value:
+        grad_accum_steps: 8
+        num_params:
+            RegressionHead: 258
+        run_dir: /scratch/gb3050/preventing-collapse/checkpoints/probe-linear-mean-active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0-ConvEncoder_29_2026-12-18_14-34-14
+        steps_per_epoch: 405
+seed:
+    value: 42
+train:
+    value:
+        batch_size: 8
+        bcs_coeff: 1
+        clip_coeff: 1
+        clip_scale_by_n: true
+        clip_stats: meanstd
+        cov_coeff: 2
+        distributed: false
+        include_labels: false
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 1e-06
+        noise_std: 1
+        num_epochs: 30
+        num_slices: 1024
+        predict_n_steps: false
+        report_every: 100
+        resume_save_every_steps: 100
+        run_name: noise-std-1.0
+        save_every: 2
+        sim_coeff: 2
+        std_coeff: 40
+        target_global_batch_size: 256
+        weight_decay: 0.05
+wandb:
+    value:
+        entity: null
+        group: null
+        mode: null
+        name: null
+        project: null
+        tags:
+            - probe
+            - final

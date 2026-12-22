@@ -1,0 +1,87 @@
+{
+ "os": "Linux-5.14.0-687.24.1.el9_8.x86_64-x86_64-with-glibc2.35",
+ "python": "CPython 3.11.18",
+ "startedAt": "2026-12-18T19:34:01.641052Z",
+ "args": [
+  "configs/train_activematter_fall26.yaml",
+  "--checkpoint",
+  "/scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth",
+  "wandb.tags=[probe,final]"
+ ],
+ "program": "-m preventing_collapse.probe",
+ "git": {
+  "remote": "git@github.com:rmateusc/preventing-collapse.git",
+  "commit": "853fed4630c7fe467c4ac80ec5b46a90c5868d85"
+ },
+ "root": "/scratch/gb3050/preventing-collapse",
+ "host": "b-19-29",
+ "executable": "/ext3/venv/bin/python",
+ "cpu_count": 6,
+ "cpu_count_logical": 12,
+ "gpu": "NVIDIA A100-SXM4-40GB",
+ "gpu_count": 1,
+ "disk": {
+  "/": {
+   "total": "15975645184",
+   "used": "6395092992"
+  }
+ },
+ "memory": {
+  "total": "89078366208"
+ },
+ "cpu": {
+  "model": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+ },
+ "gpu_nvidia": [
+  {
+   "name": "NVIDIA A100-SXM4-40GB",
+   "memoryTotal": "42949672960",
+   "cudaCores": 6912,
+   "architecture": "Ampere",
+   "uuid": "GPU-564b0bae-473b-3266-0dc5-6341f4e1d05b",
+   "pciBusId": "00000000:00:04.0",
+   "numaNode": 0
+  }
+ ],
+ "cudaVersion": "13.3",
+ "slurm": {
+  "cluster_name": "slurm-cloud",
+  "conf": "/opt/slurm/data/slurmd/conf-cache/slurm.conf",
+  "cpus_on_node": "12",
+  "cpus_per_task": "8",
+  "gpus_on_node": "1",
+  "gtids": "0",
+  "job_account": "ds_ga_1008_002-2026fa",
+  "job_cpus_per_node": "12",
+  "job_end_time": "1797629599",
+  "job_gpus": "0",
+  "job_id": "84363",
+  "job_name": "pc-probe-sigreg-pooled-seed0-e29",
+  "job_nodelist": "b-19-29",
+  "job_num_nodes": "1",
+  "job_partition": "c12m85-a100-1",
+  "job_qos": "normal",
+  "job_start_time": "1797622399",
+  "job_user": "gb3050",
+  "jobid": "84363",
+  "localid": "0",
+  "mem_per_node": "65536",
+  "nnodes": "1",
+  "nodeid": "0",
+  "nodelist": "b-19-29",
+  "nprocs": "1",
+  "ntasks": "1",
+  "oom_kill_step": "0",
+  "open_mode": "a",
+  "prio_process": "0",
+  "procid": "0",
+  "submit_dir": "/home/gb3050/preventing-collapse",
+  "submit_host": "b-9-4",
+  "task_pid": "4688",
+  "tasks_per_node": "1",
+  "topology_addr": "b-19-29",
+  "topology_addr_pattern": "node",
+  "tres_per_task": "cpu=8"
+ },
+ "writerId": "01a28aa5-a6ff-7e34-a134-8517059fe6a8"
+}

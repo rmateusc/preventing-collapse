@@ -1,5 +1,5 @@
 # Reference behaviour: every speed option off. Training is bit-identical to upstream's loop.
-# Options and their numerics classes: preventing_collapse/perf.py and README "Speed".
+# Options and their numerics classes: preventing_collapse/perf.py and docs/performance.md.
 depthwise3d: native          # native | conv2d (7x7x7 depthwise Conv3d evaluated as a grouped cuDNN conv2d)
 depthwise3d_group_width: 1   # conv2d only: original channels per cuDNN group; 1 = round-off equivalent
 amp: none                    # none | bf16 | fp16 (encoder + predictor forward; the loss stays in fp32)

@@ -9,7 +9,7 @@ student runs the same commands with their own files, jobs and limits.
 > **Status (2026-12-06):** steps 1-5 below have run on the cluster: environment build, GPU smoke
 > test and data download on 2026-12-05 (see "Checked on the cluster"), logins on 2026-12-06. The dry
 > run (step 6) and a full training run are still to come. New to the project? Accounts, GitHub key and
-> wandb team come first: the main README's [Setup](../README.md#setup) goes step by step.
+> wandb team come first: [`docs/setup.md`](../docs/setup.md) goes step by step.
 
 ## The cluster's rules (from the course page)
 
@@ -87,7 +87,7 @@ open a new terminal. tmux is not needed here.
 ### 2. Get the code
 
 The repository is private, and GitHub does not accept passwords for git: give the cluster its own SSH
-key first (main README, "Setup", step A2).
+key first ([`docs/setup.md`](../docs/setup.md), step A2).
 
 ```bash
 cd ~
@@ -190,7 +190,7 @@ sacct -j <id> --format=JobID,State,Elapsed,MaxRSS,ReqMem                 # host 
 In the wandb run, check `perf/step_time_s`, `perf/data_frac` and the GPU utilization chart
 (`gpu.0.gpu`). The log only has the tqdm bar and losses.
 - **s/step** sets the cost of a full run: 30 epochs × 1618 steps × s/step, plus 30 validation
-  passes. Compare that with the 300-hour budget before choosing the speed tier (main README, "Speed").
+  passes. Compare that with the 300-hour budget before choosing the speed tier ([`docs/performance.md`](../docs/performance.md)).
 - **GPU utilization and `perf/data_frac`** (the fraction of each step spent waiting for data).
   The upstream data loader has 4 workers, fixed in `physics_jepa/data.py`. On a fast GPU reading HDF5
   from network storage, it may not keep up. Low utilization gets the instance shut down after 20 minutes.
@@ -203,15 +203,15 @@ In the wandb run, check `perf/step_time_s`, `perf/data_frac` and the GPU utiliza
 hpc/submit_train.sh --time 12:00:00 --chain 1 perf=gb10_safe seed=0 train.run_name=<netid>-baseline-seed0
 ```
 
-- Overrides are the same as with `scripts/launch_train.sh` on the workstation (main README,
-  "Training", "Speed"). `perf=gb10_safe` is the reference arithmetic up to fp32 round-off on any GPU.
+- Overrides are the same as with `scripts/launch_train.sh` on the workstation ([`docs/training.md`](../docs/training.md),
+  [`docs/performance.md`](../docs/performance.md)). `perf=gb10_safe` is the reference arithmetic up to fp32 round-off on any GPU.
   The tiers' speed-ups were measured on the GB10 only.
 - **Give every experiment its own `train.run_name`**, and include your NetID if you share the wandb
   project: a resubmission finds "its" checkpoint by run name, and wandb groups runs by it.
 - Defaults: one A100, 8 CPUs, 64 GB host RAM, `--time 1-00:00:00`. Check the partition's time limit
   in `hpc/check_cluster.sh`. Each job of a chain can use its full `--time` of GPU hours.
 
-**Resuming.** `last.pt` is written every 100 steps and at the end of every epoch (main README,
+**Resuming.** `last.pt` is written every 100 steps and at the end of every epoch ([`docs/training.md`](../docs/training.md),
 "Checkpoints and resuming"). A job that hits its time limit, is preempted or shut down, or loses its
 node therefore loses at most 100 steps. To recover, submit **the same command again**. `hpc/train.sh`
 runs the start-up checks with `--resume auto` and then:
@@ -237,7 +237,7 @@ hpc/sbatch.sh --gpu --cpus-per-task=8 --mem=64G --time=2:00:00 --job-name=pc-pro
     --checkpoint /scratch/$USER/preventing-collapse/checkpoints/<run dir>/ConvEncoder_29.pth 'wandb.tags=[probe]'
 ```
 
-Arguments are the same as for `scripts/launch_probe.sh` (main README, "Probing"). Results go to
+Arguments are the same as for `scripts/launch_probe.sh` ([`docs/probing.md`](../docs/probing.md)). Results go to
 `probe_results.json` in the probe's output folder and to wandb.
 
 ### 9. Keep results

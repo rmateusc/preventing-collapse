@@ -9,6 +9,18 @@ so each can be checked. Nothing on this branch has run on a GPU yet.
 30-epoch runs, last epoch. PR = participation ratio of the validation embeddings (1 = one direction).
 "Clip" rows are one vector per sample, the mean of the feature map: this is what the probes read.
 
+> **Note added 2026-12-21: the probe columns of the first five rows are test-split numbers.** The probe
+> runs `vr1pn2bv`, `zamiw01d`, `a2bklkox`, `5qh12piz` and `tdd4txr9` (2026-12-11 and 12-12; also
+> `db5ifs0v` of 2026-12-10, which is not in the table) ran from commits that do not contain `ec2ef79`,
+> the commit that gave the probe its validation-only mode. That code fits on train, selects on valid
+> and reports on the test files. Checked in wandb: `git merge-base --is-ancestor ec2ef79 <run commit>`
+> fails for all six, their configs have no `probe.report_split` and count 1,924 test windows
+> (development-mode probes record `report_split: valid-half` and 888 windows). The numbers are kept
+> here as a record; they must not be used to select a criterion, a checkpoint or a hyperparameter.
+> Point 2 below ("Two-scale is the best criterion so far") was written from this table. The later
+> comparisons, including those of the shipped encoders (`artifacts/README.md`), use development-mode
+> probes and `score.py` on the validation split. The raw-statistics row is a development-mode number.
+
 | Criterion | Train run | Token PR | Clip PR | Clip std | Pred. loss | Ridge R² α / ζ | kNN R² α / ζ | Probe run |
 |---|---|---|---|---|---|---|---|---|
 | VICReg | `3e93aaia` (curves: `miluvtza`) | 126 of 128 | 1.3 | 0.04 | 0.065 | 0.887 / 0.523 | 0.873 / 0.425 | `vr1pn2bv` |
@@ -20,8 +32,9 @@ so each can be checked. Nothing on this branch has run on a GPU yet.
 
 Probe columns use mean pooling. The raw-statistics row is from the development-mode probes of
 issue #4 (1 minus the normalised MSE). The other probe runs were made with the probe of `main`:
-their configs have no `probe.final` key, so I cannot tell from wandb whether their headline numbers
-are validation or test numbers. Before these rows go into the report, re-probe the five encoders in
+their configs have no `probe.final` key. (Corrected 2026-12-21: this paragraph said the split could
+not be told from wandb. It can: these five runs reported on the test split, see the note above the
+table.) Before these rows go into the report, re-probe the five encoders in
 development mode (`hpc/submit_final.sh probe RUN`) so that every row uses one split.
 
 What the table and the curves say:

@@ -4,7 +4,7 @@
 > `ablation-studies` (issue #2). The three configs `configs/train_activematter_spectral_*_only.yaml`
 > and their tests are on `main`. In wandb (tag `ablation`) the three one-epoch smoke runs finished and
 > none of the six 30-epoch attempts completed, so there is no ablation result. The launcher
-> `scripts/run_spectral_ablation.sh` and its test stayed on the branch: they call a job runner that
+> `scripts/run_spectral_ablation.sh` and its test stayed on the branch (`ablation-studies`, not in this tree): they call a job runner that
 > is not in this repository. The runs were started with the `hpc/` scripts and the configs.
 
 ## Questions and hypotheses

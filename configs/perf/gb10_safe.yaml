@@ -1,5 +1,5 @@
 # "Safe" tier for the DGX Spark (GB10): only options that leave the arithmetic at fp32 round-off
-# level (numerics class b). Select with the override `perf=gb10_safe`. Measurements: README "Speed".
+# level (numerics class b). Select with the override `perf=gb10_safe`. Measurements: docs/performance.md.
 depthwise3d: conv2d
 depthwise3d_group_width: 1
 amp: none

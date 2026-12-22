@@ -101,7 +101,7 @@ does not have this problem.
 - **`target_std: 1.0` at the pooled level is a large demand.** Token-level variance is the
   between-sample variance plus the variance within a sample; `pooled` puts the floor on the
   between-sample part alone. Under VICReg (token std held near 1) the pooled std was about 0.08
-  (`repr/val_pooled/ctx/std_mean`, README precision table): a floor of 1.0 on the per-sample means
+  (`repr/val_pooled/ctx/std_mean`, tier-against-seed table in `docs/performance.md`): a floor of 1.0 on the per-sample means
   asks the between-sample variance to grow from about 1 % of the token variance to most of it.
   `target_std` is the knob (`pool-t03-l10` / `both-t03-l10` in `hpc/submit_svreg.sh` use 0.3).
 - **Gradient accumulation does not pool statistics.** The trainer accumulates gradients over

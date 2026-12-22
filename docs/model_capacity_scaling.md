@@ -6,7 +6,7 @@
 > these configs through the normal training entry point. `train_activematter_large_common.yaml` sets
 > `wandb.mode: offline`. The modules `preventing_collapse.capacity*`, the launchers in `scripts/hpc/`,
 > `configs/capacity_evaluation_protocol.json`, the execution commands and their tests, which the text
-> below refers to, were not used by any logged run and stayed on the branch.
+> below refers to, were not used by any logged run and stayed on the branch (`model-capacity-scaling`).
 
 ## Scope and provenance
 
@@ -20,7 +20,7 @@ no GPU experiment was run, and no job was submitted during development.
 
 The architecture/config increment and subsequent diagnostics/evaluation/launch
 work are available together for manual review. Nothing is staged or committed by
-the agent. [Execution commands](model_capacity_scaling_execution.md) cover HPC,
+the agent. The execution commands (`docs/model_capacity_scaling_execution.md`, on branch `model-capacity-scaling`, not in this tree) cover HPC,
 recovery, protocol inventory, evaluation and W&B synchronization.
 
 ## Research question and hypotheses

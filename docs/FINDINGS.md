@@ -2,7 +2,7 @@
 
 What was learned while setting up the JEPA baseline (`physics_jepa/`, from
 helenqu/physical-representation-learning @ `bb77f7b`, paper arXiv:2603.13227) on the DGX Spark
-(GB10) for The Well `active_matter`. The README is the reference for how to run things and holds
+(GB10) for The Well `active_matter`. The README is the reference for how to run things; `docs/performance.md` and `docs/probing.md` hold
 the full tables; this file is the summary of what the evidence says, what it does not say, and what
 to watch for in later experiments. Raw measurements are in `docs/perf/`.
 

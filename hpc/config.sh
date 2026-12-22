@@ -68,7 +68,7 @@ export PC_REPO PC_SCRATCH PC_ENV PC_OVERLAY PC_LOGS PC_CACHE PC_BIND PC_ACCOUNT 
 export PC_SBATCH_GPU PC_SBATCH_CPU PC_SBATCH_INTERACTIVE PC_SIF PC_SIF_CANDIDATES PC_MAX_RESTARTS
 # (PC_APPTAINER is not exported: each node looks up its own, unless you export it yourself.)
 
-# What the code reads (README "Local setup"). They take precedence over a .env in the clone.
+# What the code reads (docs/setup.md, "Local setup"). They take precedence over a .env in the clone.
 # The dataset must be at $THE_WELL_DATA_DIR/active_matter/data/{train,valid,test}/*.hdf5.
 export THE_WELL_DATA_DIR=${THE_WELL_DATA_DIR:-$PC_SCRATCH/data/the_well}
 export JEPA_OUT_PATH=${JEPA_OUT_PATH:-$PC_SCRATCH/checkpoints}      # run directories, last.pt

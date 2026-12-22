@@ -1,0 +1,286 @@
+_wandb:
+    value:
+        cli_version: 0.31.2
+        e:
+            01a25f25-9ae9-78b2-a256-77838aee7dd9:
+                args:
+                    - configs/train_activematter_fall26.yaml
+                    - +model.loss=gaussian_matching
+                    - perf=gb10_safe
+                    - seed=0
+                    - train.bcs_pool=mean
+                    - train.bcs_scale_by_n=true
+                    - train.sim_coeff=1
+                    - train.bcs_coeff=1
+                    - train.run_name=gb3050-sigreg-pooled-seed0
+                cpu:
+                    model: Intel(R) Xeon(R) CPU @ 2.20GHz
+                cpu_count: 6
+                cpu_count_logical: 12
+                cudaVersion: "13.3"
+                disk:
+                    /:
+                        total: "15975645184"
+                        used: "6395092992"
+                executable: /ext3/venv/bin/python
+                git:
+                    commit: 2d48db83375410986a7cf2f639713be1f21f58f2
+                    remote: git@github.com:rmateusc/preventing-collapse.git
+                gpu: NVIDIA A100-SXM4-40GB
+                gpu_count: 1
+                gpu_nvidia:
+                    - architecture: Ampere
+                      cudaCores: 6912
+                      memoryTotal: "42949672960"
+                      name: NVIDIA A100-SXM4-40GB
+                      numaNode: 0
+                      pciBusId: "00000000:00:04.0"
+                      uuid: GPU-5050ac40-687f-e74e-03ab-acfa2e541df1
+                host: b-19-113
+                memory:
+                    total: "89078382592"
+                os: Linux-5.14.0-687.24.1.el9_8.x86_64-x86_64-with-glibc2.35
+                program: -m preventing_collapse.train
+                python: CPython 3.11.18
+                root: /scratch/gb3050/preventing-collapse
+                slurm:
+                    cluster_name: slurm-cloud
+                    conf: /opt/slurm/data/slurmd/conf-cache/slurm.conf
+                    cpus_on_node: "12"
+                    cpus_per_task: "8"
+                    gpus_on_node: "1"
+                    gtids: "0"
+                    job_account: ds_ga_1008_002-2026fa
+                    job_cpus_per_node: "12"
+                    job_end_time: "1796935785"
+                    job_gpus: "0"
+                    job_id: "69498"
+                    job_name: pc-train
+                    job_nodelist: b-19-113
+                    job_num_nodes: "1"
+                    job_partition: c12m85-a100-1
+                    job_qos: normal
+                    job_start_time: "1796892585"
+                    job_user: gb3050
+                    jobid: "69498"
+                    localid: "0"
+                    mem_per_node: "65536"
+                    nnodes: "1"
+                    nodeid: "0"
+                    nodelist: b-19-113
+                    nprocs: "1"
+                    ntasks: "1"
+                    oom_kill_step: "0"
+                    open_mode: a
+                    prio_process: "0"
+                    procid: "0"
+                    restart_count: "40"
+                    submit_dir: /home/gb3050/preventing-collapse
+                    submit_host: b-9-8
+                    task_pid: "5722"
+                    tasks_per_node: "1"
+                    topology_addr: b-19-113
+                    topology_addr_pattern: node
+                    tres_per_task: cpu=8
+                startedAt: "2026-12-10T08:50:29.657107Z"
+                writerId: 01a25f25-9ae9-78b2-a256-77838aee7dd9
+        m:
+            - "1": trainer/global_step
+              "6":
+                - 3
+              "7": []
+            - "2": repr/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": perf/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": sys/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": trainer/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": train/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": val/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+        python_version: 3.11.18
+        t:
+            "1":
+                - 1
+                - 41
+                - 49
+                - 50
+                - 63
+            "2":
+                - 1
+                - 41
+                - 49
+                - 50
+                - 63
+            "3":
+                - 3
+                - 7
+                - 13
+                - 16
+            "4": 3.11.18
+            "5": 0.31.2
+            "8":
+                - 17
+            "12": 0.31.2
+            "13": linux-x86_64
+cache_path:
+    value: /scratch/gb3050/preventing-collapse/dataset_cache
+dataset:
+    value:
+        name: active_matter
+        num_chans: 11
+        num_frames: 4
+        num_frames_per_patch: 2
+        offset: 1
+        resolution: 224
+dry_run:
+    value: false
+env:
+    value:
+        argv:
+            - /home/gb3050/preventing-collapse/preventing_collapse/train.py
+            - configs/train_activematter_fall26.yaml
+            - +model.loss=gaussian_matching
+            - perf=gb10_safe
+            - seed=0
+            - train.bcs_pool=mean
+            - train.bcs_scale_by_n=true
+            - train.sim_coeff=1
+            - train.bcs_coeff=1
+            - train.run_name=gb3050-sigreg-pooled-seed0
+        cuda: "13.2"
+        cudnn: 92600
+        gpu: NVIDIA A100-SXM4-40GB
+        host: b-19-113
+        machine: x86_64
+        python: 3.11.18
+        torch: 2.15.0+cu132
+ft:
+    value:
+        batch_size: 32
+        distributed: false
+        embeddings_dir: ./embeddings
+        head_type: linear
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 0
+        noise_std: 0
+        num_epochs: 100
+        pooling: mean
+        report_every: 100
+        run_name: activematter-jepa-FT
+        save_every: 10
+        task: regression
+        use_attentive_pooling: false
+        weight_decay: 0.01
+git:
+    value:
+        branch: sigreg-pooled
+        code_state:
+            bytes: 0
+            file: code_state.patch
+            included_untracked: []
+            sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+            skipped_untracked: []
+            truncated: false
+        commit: 2d48db83375410986a7cf2f639713be1f21f58f2
+        dirty: false
+        dirty_files: []
+model:
+    value:
+        dims:
+            - 16
+            - 32
+            - 64
+            - 128
+            - 128
+        loss: gaussian_matching
+        name: cnn
+        num_res_blocks:
+            - 3
+            - 3
+            - 3
+            - 9
+            - 3
+        objective: jepa
+out_path:
+    value: /scratch/gb3050/preventing-collapse/checkpoints
+perf:
+    value:
+        amp: none
+        amp_growth_interval: 2000
+        amp_init_scale: null
+        channels_last: false
+        compile: false
+        cudnn_benchmark: false
+        cudnn_tf32: null
+        depthwise3d: conv2d
+        depthwise3d_group_width: 1
+        matmul_precision: null
+perf_numerics_class:
+    value: b
+run:
+    value:
+        grad_accum_steps: 32
+        num_params:
+            ConvEncoder: 2056304
+            ConvPredictor: 801664
+        run_dir: /scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30
+        steps_per_epoch: 1618
+seed:
+    value: 0
+train:
+    value:
+        batch_size: 8
+        bcs_coeff: 1
+        bcs_pool: mean
+        bcs_scale_by_n: true
+        cov_coeff: 2
+        distributed: false
+        include_labels: false
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 1e-06
+        noise_std: 1
+        num_epochs: 30
+        num_slices: 1024
+        predict_n_steps: false
+        report_every: 100
+        resume_save_every_steps: 100
+        run_name: gb3050-sigreg-pooled-seed0
+        save_every: 2
+        sim_coeff: 1
+        std_coeff: 40
+        target_global_batch_size: 256
+        weight_decay: 0.05
+wandb:
+    value:
+        entity: null
+        group: null
+        mode: null
+        name: null
+        project: null
+        tags: []

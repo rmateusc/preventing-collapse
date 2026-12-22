@@ -1,0 +1,28 @@
+{
+ "train/repr_loss": 2.2957353351671372e-08,
+ "train/cov_loss_x": 1.921142758765093e-11,
+ "train/cov_loss": 3.867417844305443e-11,
+ "val/loss": 4.603997538765725e-08,
+ "_step": 1019,
+ "train/mins_per_100_steps": 1.1224205,
+ "train/std_loss": 0.9899698495864868,
+ "train/std_loss_x": 0.4949852228164673,
+ "train/std_loss_y": 0.49498462677001953,
+ "train/cov_loss_y": 1.9462743916509595e-11,
+ "train/loss": 4.5914706703342745e-08,
+ "val/std_loss_y": 0.49498462677001953,
+ "train/lr": 9.999999974752427e-07,
+ "train/epoch": 29,
+ "val/std_loss": 0.9899698495864868,
+ "val/std_loss_x": 0.4949852228164673,
+ "val/cov_loss": 3.871873308081142e-11,
+ "_wandb": {
+  "runtime": 34914.433
+ },
+ "val/repr_loss": 2.3019987693828625e-08,
+ "val/cov_loss_y": 1.948133494800164e-11,
+ "_timestamp": 1796564310.4675717,
+ "val/cov_loss_x": 1.923739813280978e-11,
+ "val/epoch": 29,
+ "_runtime": 34914.433
+}

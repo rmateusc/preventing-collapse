@@ -4,7 +4,7 @@
 #   perf=gb10_fast perf.compile=false   no start-up compilation (1-2 minutes), 1.8x slower steps
 #   perf=gb10_fast perf.amp=bf16        same speed, no GradScaler; its gradient error is 10x larger and
 #                                       SYSTEMATIC in collapsed states: not for collapse experiments
-# Evidence and limits: README "Speed".
+# Evidence and limits: docs/performance.md.
 depthwise3d: conv2d
 depthwise3d_group_width: 4
 amp: fp16

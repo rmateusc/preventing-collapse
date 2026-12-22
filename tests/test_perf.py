@@ -1,7 +1,7 @@
 """`perf:` speed settings: off means untouched, the reformulated conv equals the original, tiers share checkpoints.
 
 CPU only. What needs the GPU (cuDNN TF32 handling, timings, seeded loss traces against the
-reference path) is measured with scripts/bench_step.py; see README "Speed".
+reference path) is measured with scripts/bench_step.py; see docs/performance.md.
 """
 from pathlib import Path
 

@@ -62,7 +62,7 @@ def check_dataset(cfg):
         raise SystemExit("THE_WELL_DATA_DIR is not set. Run scripts/setup_local.sh DATASET_ROOT (writes .env) or export it.")
     train_dir = Path(root) / cfg.dataset.name / "data" / "train"
     if not any(train_dir.glob("*.hdf5")) and not any(train_dir.glob("*.h5")):
-        raise SystemExit(f"no HDF5 files in {train_dir} (THE_WELL_DATA_DIR={root}); see 'Local setup' in the README.")
+        raise SystemExit(f"no HDF5 files in {train_dir} (THE_WELL_DATA_DIR={root}); see 'Local setup' in docs/setup.md.")
 
 
 def describe_setup(cfg, resume=None):

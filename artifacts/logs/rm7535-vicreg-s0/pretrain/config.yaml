@@ -1,0 +1,284 @@
+_wandb:
+    value:
+        cli_version: 0.31.2
+        e:
+            01a26e0a-5ec0-75f8-9dac-ef8a1aa6fb41:
+                args:
+                    - configs/train_activematter_fall26.yaml
+                    - train.num_epochs=30
+                    - seed=0
+                    - perf=gb10_safe
+                    - train.save_every=2
+                    - train.run_name=rm7535-vicreg-s0
+                    - wandb.tags=[svreg,full]
+                cpu:
+                    model: INTEL(R) XEON(R) PLATINUM 8592+
+                cpu_count: 128
+                cpu_count_logical: 128
+                cudaVersion: "13.5"
+                disk:
+                    /:
+                        total: "16149671936"
+                        used: "6569000960"
+                executable: /ext3/venv/bin/python
+                git:
+                    commit: 26a79cdd3ea6a05b9b25389e6e310d874200ec87
+                    remote: git@github.com:rmateusc/preventing-collapse.git
+                gpu: NVIDIA H200
+                gpu_count: 1
+                gpu_nvidia:
+                    - architecture: Hopper
+                      cudaCores: 16896
+                      memoryTotal: "150754820096"
+                      name: NVIDIA H200
+                      numaNode: 1
+                      pciBusId: 00000000:B9:00.0
+                      uuid: GPU-a6ce06d6-a41b-5ba6-651b-6c3228eef02a
+                host: gh110.hpc.nyu.edu
+                memory:
+                    total: "2163447918592"
+                os: Linux-6.12.0-211.80.1.el10_2.x86_64-x86_64-with-glibc2.35
+                program: -m preventing_collapse.train
+                python: CPython 3.11.18
+                root: /scratch/rm7535/preventing-collapse
+                slurm:
+                    cluster_name: torch
+                    conf: /opt/slurm/data/slurmd/conf-cache/slurm.conf
+                    cpus_on_node: "8"
+                    cpus_per_task: "8"
+                    gpus_on_node: "1"
+                    gtids: "0"
+                    job_account: torch_pr_932_general
+                    job_cpus_per_node: "8"
+                    job_end_time: "1797182034"
+                    job_gpus: "6"
+                    job_id: "26273206"
+                    job_name: pc-vicreg-s0
+                    job_nodelist: gh110
+                    job_num_nodes: "1"
+                    job_partition: h200_public
+                    job_qos: gpu48
+                    job_start_time: "1797142434"
+                    job_user: rm7535
+                    jobid: "26273206"
+                    jobtmp: /state/partition1/job-26273206
+                    localid: "0"
+                    mem_per_node: "65536"
+                    nnodes: "1"
+                    nodeid: "0"
+                    nodelist: gh110
+                    nprocs: "1"
+                    ntasks: "1"
+                    oom_kill_step: "0"
+                    open_mode: a
+                    prio_process: "0"
+                    procid: "0"
+                    script_context: prolog_task
+                    submit_dir: /home/rm7535/preventing-collapse
+                    submit_host: torch-login-b-0.hpc-infra.svc.cluster.local
+                    task_pid: "1747817"
+                    tasks_per_node: "1"
+                    tmpdir: /state/partition1/job-26273206
+                    topology_addr: gh110
+                    topology_addr_pattern: node
+                    tres_per_task: cpu=8
+                startedAt: "2026-12-13T06:15:03.040447Z"
+                writerId: 01a26e0a-5ec0-75f8-9dac-ef8a1aa6fb41
+        m:
+            - "1": trainer/global_step
+              "6":
+                - 3
+              "7": []
+            - "2": train/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": val/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": repr/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": perf/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": sys/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": trainer/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+        python_version: 3.11.18
+        t:
+            "1":
+                - 1
+                - 41
+                - 49
+                - 50
+                - 63
+            "2":
+                - 1
+                - 41
+                - 49
+                - 50
+                - 63
+            "3":
+                - 3
+                - 7
+                - 13
+                - 15
+                - 16
+            "4": 3.11.18
+            "5": 0.31.2
+            "8":
+                - 17
+            "12": 0.31.2
+            "13": linux-x86_64
+cache_path:
+    value: /scratch/rm7535/preventing-collapse/dataset_cache
+dataset:
+    value:
+        name: active_matter
+        num_chans: 11
+        num_frames: 4
+        num_frames_per_patch: 2
+        offset: 1
+        resolution: 224
+dry_run:
+    value: false
+env:
+    value:
+        argv:
+            - /home/rm7535/preventing-collapse/preventing_collapse/train.py
+            - configs/train_activematter_fall26.yaml
+            - train.num_epochs=30
+            - seed=0
+            - perf=gb10_safe
+            - train.save_every=2
+            - train.run_name=rm7535-vicreg-s0
+            - wandb.tags=[svreg,full]
+        cuda: "13.2"
+        cudnn: 92600
+        gpu: NVIDIA H200
+        host: gh110.hpc.nyu.edu
+        machine: x86_64
+        python: 3.11.18
+        torch: 2.15.0+cu132
+ft:
+    value:
+        batch_size: 32
+        distributed: false
+        embeddings_dir: ./embeddings
+        head_type: linear
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 0
+        noise_std: 0
+        num_epochs: 100
+        pooling: mean
+        report_every: 100
+        run_name: activematter-jepa-FT
+        save_every: 10
+        task: regression
+        use_attentive_pooling: false
+        weight_decay: 0.01
+git:
+    value:
+        branch: svreg
+        code_state:
+            bytes: 0
+            file: code_state.patch
+            included_untracked: []
+            sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+            skipped_untracked: []
+            truncated: false
+        commit: 26a79cdd3ea6a05b9b25389e6e310d874200ec87
+        dirty: false
+        dirty_files: []
+model:
+    value:
+        dims:
+            - 16
+            - 32
+            - 64
+            - 128
+            - 128
+        name: cnn
+        num_res_blocks:
+            - 3
+            - 3
+            - 3
+            - 9
+            - 3
+        objective: jepa
+out_path:
+    value: /scratch/rm7535/preventing-collapse/checkpoints
+perf:
+    value:
+        amp: none
+        amp_growth_interval: 2000
+        amp_init_scale: null
+        channels_last: false
+        compile: false
+        cudnn_benchmark: false
+        cudnn_tf32: null
+        depthwise3d: conv2d
+        depthwise3d_group_width: 1
+        matmul_precision: null
+perf_numerics_class:
+    value: b
+run:
+    value:
+        grad_accum_steps: 32
+        num_params:
+            ConvEncoder: 2056304
+            ConvPredictor: 801664
+        run_dir: /scratch/rm7535/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-rm7535-vicreg-s0_2026-12-13_01-15-04
+        steps_per_epoch: 1618
+seed:
+    value: 0
+train:
+    value:
+        batch_size: 8
+        bcs_coeff: 1
+        cov_coeff: 2
+        distributed: false
+        include_labels: false
+        lr: 0.001
+        lr_scheduler: cosine
+        lr_scheduler_warmup_epochs: 2
+        min_lr: 1e-06
+        noise_std: 1
+        num_epochs: 30
+        num_slices: 1024
+        predict_n_steps: false
+        report_every: 100
+        resume_save_every_steps: 100
+        run_name: rm7535-vicreg-s0
+        save_every: 2
+        sim_coeff: 2
+        std_coeff: 40
+        target_global_batch_size: 256
+        weight_decay: 0.05
+wandb:
+    value:
+        entity: null
+        group: null
+        mode: null
+        name: null
+        project: null
+        tags:
+            - svreg
+            - full

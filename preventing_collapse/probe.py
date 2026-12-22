@@ -33,7 +33,7 @@ Report split (project brief: the test split is for the final evaluation only, ne
 Everything goes to `<head dir>/probe_results.json`, the wandb run summary and a wandb table; the run
 (`job_type="probe"`, group of the pretraining run) records which checkpoint, pretraining run and git commit
 the encoder came from. Embedding caches live in `<cache_path>/embeddings/<name>__noise<s>__<key>/`.
-Details and the measured resolution of this probe: README, section "Probing".
+Details and the measured resolution of this probe: docs/probing.md.
 """
 import argparse
 import hashlib

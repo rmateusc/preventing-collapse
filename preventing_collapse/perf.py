@@ -3,7 +3,7 @@
 Every flag is off by default; with all flags off nothing in this module touches the model, the
 forward pass or the global torch settings, so training is bit-identical to upstream's loop
 (`tests/test_perf.py`). The flags, and what each one does to the numbers (the measured sizes are in
-the README, section "Speed"):
+docs/performance.md):
 
     perf:
       depthwise3d: native        # native | conv2d
@@ -374,7 +374,7 @@ def make_grad_scaler(perf, accum_steps, device_type):
     halves it. Inf / nan gradients skip that update (the whole accumulation window) and halve the scale,
     as usual: perf/grad_scale and perf/grad_scaler_skipped_steps show it.
     Measured on real batches, the size and direction of the fp16 gradient error do NOT depend on the scale
-    in the range 65536 ... 65536 * accum (README "Mixed precision"): the scale is about headroom, not accuracy.
+    in the range 65536 ... 65536 * accum (docs/performance.md, "Mixed precision"): the scale is about headroom, not accuracy.
     """
     init_scale = float(perf.amp_init_scale) if perf.amp_init_scale is not None else 65536.0 * max(1, int(accum_steps)) / 4.0
     scaler = torch.amp.GradScaler(device_type, init_scale=init_scale, growth_interval=int(perf.amp_growth_interval))
