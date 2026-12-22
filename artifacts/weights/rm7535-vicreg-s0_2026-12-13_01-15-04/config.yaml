@@ -1,0 +1,86 @@
+dataset:
+  name: active_matter
+  num_frames: 4
+  num_frames_per_patch: 2
+  num_chans: 11
+  resolution: 224
+  offset: 1
+model:
+  dims:
+  - 16
+  - 32
+  - 64
+  - 128
+  - 128
+  num_res_blocks:
+  - 3
+  - 3
+  - 3
+  - 9
+  - 3
+  name: cnn
+  objective: jepa
+ft:
+  num_epochs: 100
+  lr: 0.001
+  batch_size: 32
+  report_every: 100
+  save_every: 10
+  head_type: linear
+  embeddings_dir: ./embeddings
+  task: regression
+  use_attentive_pooling: false
+  pooling: mean
+  lr_scheduler: cosine
+  lr_scheduler_warmup_epochs: 2
+  min_lr: 0
+  weight_decay: 0.01
+  noise_std: 0.0
+  run_name: activematter-jepa-FT
+  distributed: false
+perf:
+  depthwise3d: conv2d
+  depthwise3d_group_width: 1
+  amp: none
+  channels_last: false
+  cudnn_benchmark: false
+  cudnn_tf32: null
+  matmul_precision: null
+  compile: false
+  amp_init_scale: null
+  amp_growth_interval: 2000
+train:
+  num_epochs: 30
+  batch_size: 8
+  target_global_batch_size: 256
+  report_every: 100
+  save_every: 2
+  resume_save_every_steps: 100
+  include_labels: false
+  sim_coeff: 2
+  std_coeff: 40
+  cov_coeff: 2
+  bcs_coeff: 1
+  num_slices: 1024
+  predict_n_steps: false
+  lr_scheduler: cosine
+  lr_scheduler_warmup_epochs: 2
+  min_lr: 1.0e-06
+  lr: 0.001
+  weight_decay: 0.05
+  noise_std: 1.0
+  run_name: rm7535-vicreg-s0
+  distributed: false
+seed: 0
+wandb:
+  entity: null
+  project: null
+  mode: null
+  group: null
+  name: null
+  tags:
+  - svreg
+  - full
+out_path: /scratch/rm7535/preventing-collapse/checkpoints
+cache_path: /scratch/rm7535/preventing-collapse/dataset_cache
+dry_run: false

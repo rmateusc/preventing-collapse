@@ -253,7 +253,7 @@ Rows without a status are satisfied by what they name.
 | --- | --- | --- |
 | Reproducible code for the criterion | `TwoScaleLoss` in `physics_jepa/model.py`, `preventing_collapse/lie_aug.py`; `tests/test_two_scale.py`, `tests/test_lie_aug.py` | |
 | Configs | `configs/train_activematter_fall26.yaml`, `configs/train_activematter_conjoint.yaml`, the table in `hpc/submit_final.sh` | |
-| Saved backbone weights | `artifacts/weights/` | **missing — to be added**; `artifacts/README.md` lists where each file is now |
+| Saved backbone weights | `artifacts/weights/`: `ConvEncoder_29.pth` and `config.yaml` of the five models (51 MB); `artifacts/README.md` lists their SHA-256, equal to what the probe runs recorded | |
 | Logs | `artifacts/logs/`, wandb project | |
 | Script to run evaluation | `preventing_collapse/probe.py`; `scripts/export_npz.py` + `score.py`; `scripts/score_all.sh` | |
 | Environment file | [`ENV.md`](ENV.md), `requirements.txt`, `uv.lock` | |

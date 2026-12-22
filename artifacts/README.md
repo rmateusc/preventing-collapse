@@ -17,7 +17,7 @@ repository README.
 artifacts/
   logs/<run-name>/pretrain/   records of the training run
   logs/<run-name>/probe/      records of the frozen-encoder evaluation of its last checkpoint
-  weights/<run-name>/         ConvEncoder_<epoch>.pth + the run's config.yaml (not in the repo yet, see "Weights")
+  weights/<run directory>/    ConvEncoder_29.pth + the run's config.yaml (see "Weights")
 ```
 
 ## Models
@@ -124,48 +124,34 @@ From `pretrain/wandb-metadata.json` (GPU), `pretrain/wandb-summary.json` (`_runt
 
 ## Weights
 
-**Not in the repository yet.** Each goes to `artifacts/weights/<run-name>/ConvEncoder_29.pth`, together with
-the `config.yaml` of the same run directory: the probe reads the encoder's width and the training noise
-from the `config.yaml` next to the checkpoint (`probe.py`, `adopt_encoder_shape`). Without it, the 1.5x-wide
-encoder needs `'model.dims=[24,48,96,192,192]'` on the probe's command line. The `config.yaml` files under
-`logs/` are wandb's copies in wandb's format and do not serve for this.
+The last-epoch encoder of each model is in `artifacts/weights/`, in a folder named after its run directory,
+together with the `config.yaml` of that run directory: the probe reads the encoder's width and the training
+noise from the `config.yaml` next to the checkpoint (`probe.py`, `adopt_encoder_shape`). The `config.yaml`
+files under `logs/` are wandb's copies in wandb's format and do not serve for this.
 
-| Run name | Where the file is (as recorded by the probe run) | Size | SHA-256 of the file |
+| Run name | Folder under `artifacts/weights/` | Size of `ConvEncoder_29.pth` | SHA-256 of `ConvEncoder_29.pth` |
 |---|---|---|---|
-| `sav5902-final-conjoint-b8-u4-s0` | Cloud Bursting `/scratch/sav5902/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-sav5902-final-conjoint-b8-u4-s0_2026-12-20_04-18-41/ConvEncoder_29.pth` | about 18 MB (estimate: 4 bytes per parameter) | `6be4dd69aab32d539733c1d7b5b0d8a430c39461cacbcd22bd36e9c9a35632c9` |
-| `rm7535-final-twoscale-u4-s0` | Cloud Bursting `/scratch/rm7535/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-rm7535-final-twoscale-u4-s0_2026-12-18_14-41-27/ConvEncoder_29.pth` | 8.3 MB | `db5062dd28cc7cfb224897a1d44bca83b5d1f9e2018afb875c0929916c0e5801` |
-| `rm7535-vicreg-s0` | Torch `/scratch/rm7535/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-rm7535-vicreg-s0_2026-12-13_01-15-04/ConvEncoder_29.pth` | 8.3 MB | `e2bae93088d90bcefed531b923a5d72e1c959741ac036e7d7a5954742122d770` |
-| `gb3050-sigreg-pooled-seed0` | Cloud Bursting `/scratch/gb3050/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/ConvEncoder_29.pth` | 8.3 MB | `7a71f4f5e5d8f99e739c74a9293a4f98990925e4d7bc9b0fb9cf312c356ec149` |
-| `af5338-unregularized-full` | Cloud Bursting `/scratch/af5338/dl_project/checkpoints/comparative_full/20261206_035456/unregularized/active_matter-4frames-cnn-jepa-unregularized-full_2026-12-05_22-57-16/ConvEncoder_29.pth` | 8.3 MB | `18c9a3092ffad0880404c1e5661f1571114269f74b558afd0dc53c112cb31d28` |
+| `sav5902-final-conjoint-b8-u4-s0` | `sav5902-final-conjoint-b8-u4-s0_2026-12-20_04-18-41/` | 17,948,094 bytes | `6be4dd69aab32d539733c1d7b5b0d8a430c39461cacbcd22bd36e9c9a35632c9` |
+| `rm7535-final-twoscale-u4-s0` | `rm7535-final-twoscale-u4-s0_2026-12-18_14-41-27/` | 8,300,478 bytes | `db5062dd28cc7cfb224897a1d44bca83b5d1f9e2018afb875c0929916c0e5801` |
+| `rm7535-vicreg-s0` | `rm7535-vicreg-s0_2026-12-13_01-15-04/` | 8,300,478 bytes | `e2bae93088d90bcefed531b923a5d72e1c959741ac036e7d7a5954742122d770` |
+| `gb3050-sigreg-pooled-seed0` | `gb3050-sigreg-pooled-seed0_2026-12-10_03-50-30/` | 8,300,478 bytes | `7a71f4f5e5d8f99e739c74a9293a4f98990925e4d7bc9b0fb9cf312c356ec149` |
+| `af5338-unregularized-full` | `unregularized-full_2026-12-05_22-57-16/` | 8,300,478 bytes | `18c9a3092ffad0880404c1e5661f1571114269f74b558afd0dc53c112cb31d28` |
 
-8.3 MB is the size of a reference-width `ConvEncoder_29.pth` stored in wandb (8,300,478 bytes). The first
-four hashes are `probe.pretrain.checkpoint_file_sha256` of the probe run; the last is `checkpoint_sha256`
-as recorded by af5338's validation script.
-
-What each owner copies, from the run directory in the table (two files per model):
-
-| Owner | Model | Files |
-|---|---|---|
-| sav5902 | `sav5902-final-conjoint-b8-u4-s0` | `ConvEncoder_29.pth`, `config.yaml` |
-| rm7535 | `rm7535-final-twoscale-u4-s0` | `ConvEncoder_29.pth`, `config.yaml` |
-| rm7535 | `rm7535-vicreg-s0` | `ConvEncoder_29.pth`, `config.yaml` |
-| gb3050 | `gb3050-sigreg-pooled-seed0` | `ConvEncoder_29.pth`, `config.yaml` |
-| af5338 | `af5338-unregularized-full` | `ConvEncoder_29.pth`, `config.yaml` |
-
-```
-artifacts/weights/<run-name>/ConvEncoder_29.pth
-artifacts/weights/<run-name>/config.yaml
-```
-
-Check before copying (on the cluster) and after (in the repository); the first field must equal the hash
-in the table:
+Each hash is the one the model's probe run recorded for the file it scored (the first four:
+`probe.pretrain.checkpoint_file_sha256`; the last: `checkpoint_sha256` of af5338's validation script), and
+the five files in this folder were checked against them on 2026-12-21. To check again:
 
 ```bash
-sha256sum /scratch/<netid>/<...run directory...>/ConvEncoder_29.pth        # Linux
-shasum -a 256 artifacts/weights/<run-name>/ConvEncoder_29.pth              # macOS
+shasum -a 256 artifacts/weights/*/ConvEncoder_29.pth      # macOS; sha256sum on Linux
 ```
 
-Two encoders of the project are stored in wandb as artifacts (neither is in the table above):
+They were copied from the owners' run directories on the clusters: Cloud Bursting
+`/scratch/<netid>/preventing-collapse/checkpoints/active_matter-4frames-cnn-jepa-<folder>/` for sav5902,
+gb3050 and `rm7535-final-twoscale-u4-s0`, the same path on Torch for `rm7535-vicreg-s0`, and Cloud Bursting
+`/scratch/af5338/dl_project/checkpoints/comparative_full/20261206_035456/unregularized/active_matter-4frames-cnn-jepa-unregularized-full_2026-12-05_22-57-16/`
+for the no-term run.
+
+Two more encoders of the project are stored in wandb as artifacts (neither is in the table above):
 
 - `preventing-collapse/experiment/small-vicreg-epoch29-handoff:v0`: af5338's VICReg `ConvEncoder_29.pth`.
   Its SHA-256 (`accece25…`) is the one probe run `amqpipvq` recorded; development-mode probe, mean
@@ -181,7 +167,7 @@ Needs the dataset (`THE_WELL_DATA_DIR`) and one GPU for the embedding pass; see 
 ```bash
 # 1. tracked probe, development mode (validation only); caches the feature maps under $JEPA_CACHE_PATH/embeddings/
 uv run --no-sync python -m preventing_collapse.probe configs/train_activematter_fall26.yaml \
-    --checkpoint artifacts/weights/<run-name>/ConvEncoder_29.pth 'wandb.tags=[probe]'      # --dry_run: no wandb
+    --checkpoint artifacts/weights/<folder>/ConvEncoder_29.pth 'wandb.tags=[probe]'      # --dry_run: no wandb
 
 # 2. the course scorer on the cached feature maps (no GPU)
 python scripts/export_npz.py $JEPA_CACHE_PATH/embeddings/<cache folder ending in __clean__<hash>> <name>-mean.npz --pooling mean --num-frames 4
