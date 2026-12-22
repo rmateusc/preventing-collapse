@@ -332,11 +332,12 @@ def _to_channels_last(x):
     return x
 
 
-def perf_forward(perf, encoder, predictor, context, target):
+def perf_forward(perf, encoder, predictor, context, target, return_context=False):
     """encoder(context), encoder(target), predictor(.) under the forward-affecting settings.
 
     Same call order as `JepaTrainer.pred_fn` (the tracker's embedding hooks rely on it). Returns
-    (pred, tgt_embed) in fp32, ready for the loss.
+    (pred, tgt_embed) in fp32, ready for the loss; with `return_context` also ctx_embed (fp32), for
+    losses that need it (Slow SVReg).
     """
     if perf.channels_last:
         context, target = _to_channels_last(context), _to_channels_last(target)
@@ -345,6 +346,8 @@ def perf_forward(perf, encoder, predictor, context, target):
         ctx_embed = encoder(context)
         tgt_embed = encoder(target)
         pred = predictor(ctx_embed)
+    if return_context:
+        return pred.float(), tgt_embed.float(), ctx_embed.float()
     return pred.float(), tgt_embed.float()
 
 
@@ -458,9 +461,15 @@ class PerfMixin:
         if not self.perf.changes_forward:
             return super().pred_fn(batch, model_components, loss_fn)
         encoder, predictor = model_components
-        pred, tgt_embed = perf_forward(self.perf, encoder, predictor, batch["context"], batch["target"])
-        if len(pred.shape) < 5:  # as in JepaTrainer.pred_fn
-            loss_dict = loss_fn(pred.unsqueeze(2), tgt_embed.unsqueeze(2))
+        extra = {}
+        if getattr(loss_fn, "uses_context", False):   # [local] Slow SVReg, as in JepaTrainer.pred_fn
+            pred, tgt_embed, extra["context"] = perf_forward(self.perf, encoder, predictor, batch["context"],
+                                                             batch["target"], return_context=True)
         else:
-            loss_dict = loss_fn(pred, tgt_embed)
+            pred, tgt_embed = perf_forward(self.perf, encoder, predictor, batch["context"], batch["target"])
+        if len(pred.shape) < 5:  # as in JepaTrainer.pred_fn
+            extra = {k: v.unsqueeze(2) for k, v in extra.items()}
+            loss_dict = loss_fn(pred.unsqueeze(2), tgt_embed.unsqueeze(2), **extra)
+        else:
+            loss_dict = loss_fn(pred, tgt_embed, **extra)
         return pred, self.scale_loss_for_backward(loss_dict)

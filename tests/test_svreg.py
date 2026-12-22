@@ -277,7 +277,7 @@ def test_config_inherits_the_reference_config_and_only_adds_svreg():
     assert cfg["model"].pop("loss") == "svreg"
     assert cfg["train"].pop("svreg") == dict(
         coeff=10.0, level="pooled", token_weight=1.0, pooled_weight=1.0, num_directions=256,
-        directions="random", target_std=1.0, eps=1e-4, apply_to="both")
+        directions="random", target_std=1.0, eps=1e-4, apply_to="both", two_sided=False)
     assert (cfg["train"].pop("run_name"), base["train"].pop("run_name")) == ("svreg", "noise-std-1.0")
     assert (cfg.pop("seed"), base.pop("seed")) == (0, None)
     assert cfg == base
@@ -316,3 +316,30 @@ def test_svreg_settings_are_part_of_the_run_identity():
         assert len(diffs) == 1 and diffs[0].startswith(override.split("=")[0])
     assert "svreg" in R.run_name_of(a)
     assert S.EVAL_SEED != a.seed
+
+
+# ---------------------------------------------------------------- two_sided (local change after the 6-epoch screens)
+
+def test_two_sided_penalizes_spread_above_the_target():
+    z = as_5d(1.3 * torch.randn(20000, 16, generator=gen()))
+    assert reg(z, level="tokens").item() == 0.0                                   # the floor is met
+    assert reg(z, level="tokens", two_sided=True).item() == pytest.approx(0.09, rel=0.05)  # (1.3 - 1)^2
+
+
+def test_two_sided_equals_the_floor_below_the_target():
+    z = as_5d(0.5 * torch.randn(20000, 16, generator=gen()))
+    assert reg(z, level="tokens", two_sided=True).item() == pytest.approx(reg(z, level="tokens").item(), rel=1e-6)
+
+
+def test_two_sided_prefers_equal_spread_to_one_stretched_direction():
+    """The failure of the screens: a floor is met by one long direction; two_sided is not."""
+    iso = torch.randn(20000, 16, generator=gen())
+    line = torch.randn(20000, 1, generator=gen(1)) * torch.full((1, 16), 1.0)  # rank 1, every coordinate std 1
+    line = as_5d(8.0 * line)                                                     # projected std 8 * |sum u| >> 1 mostly
+    assert reg(line, level="tokens").item() < 0.2
+    assert reg(line, level="tokens", two_sided=True).item() > 5 * reg(as_5d(iso), level="tokens", two_sided=True).item() + 1.0
+
+
+def test_two_sided_must_be_a_bool():
+    with pytest.raises(ValueError):
+        SVRegLoss(two_sided="yes")

@@ -16,10 +16,13 @@ class JepaTrainer(Trainer):
         pred = predictor(ctx_embed)
         
         # Compute loss on projected embeddings
+        # [local] Slow SVReg (preventing_collapse/svreg.py) also needs the context embedding
+        extra = {"context": ctx_embed} if getattr(loss_fn, "uses_context", False) else {}
         if len(pred.shape) < 5:
-            loss_dict = loss_fn(pred.unsqueeze(2), tgt_embed.unsqueeze(2))
+            extra = {k: v.unsqueeze(2) for k, v in extra.items()}
+            loss_dict = loss_fn(pred.unsqueeze(2), tgt_embed.unsqueeze(2), **extra)
         else:
-            loss_dict = loss_fn(pred, tgt_embed)
+            loss_dict = loss_fn(pred, tgt_embed, **extra)
 
         return pred, loss_dict
 

@@ -24,3 +24,4 @@ train:
     target_std: 1.0
     eps: 1.0e-4            # our choice, not given in the paper
     apply_to: both         # both | target | pred
+    two_sided: false       # [local] true: (target_std - std)^2, penalize spread above the target too

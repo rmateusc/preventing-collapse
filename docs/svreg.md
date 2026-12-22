@@ -114,3 +114,27 @@ does not have this problem.
 - **Random directions in high dimension.** 256 directions in 128 dimensions is a Monte Carlo
   estimate of the expectation; a deficient subspace of low dimension contributes little to the
   projected variance of a random direction.
+
+## Slow SVReg (branch `slow-svreg`)
+
+Why: the issue-#4 runs met the floor by scale and kept 1.6-2 clip dimensions (pooled erank), and RankMe did not
+track the probe across them (Spearman -0.07 with ridge, -0.33 with kNN over 9 runs; the highest RankMe, 103,
+was the completely collapsed `pool-l1`). The paper itself reports low effective dimension for SVReg and names
+its weakness: it drops slow, hard-to-predict content. alpha and zeta are constant within a simulation, the
+slowest content there is. Its fix is Slow SVReg (Sec. 3). Two changes, `configs/train_activematter_slow_svreg.yaml`:
+
+- **Slow channels** (`slow_dims: 16`, `slow_coeff: 1.0`): the last 16 of 128 channels get
+  `R_slow = E||b_tgt - b_ctx||^2 / (2 tr Var(b))` on the clip vectors (mean over T, H, W) of the context
+  window and of the next window. Scale-free: it cannot be lowered by shrinking b. The floor still covers all
+  128 channels. `slow_loss_free` logs the same ratio for the other 112 channels, for comparison.
+  The paper's Table 6 gives the slowness weight as "1/lambda" and its Fig. 5 / App. C.6 use beta = 1 at
+  lambda = 10; we use a fixed `slow_coeff: 1.0` for every lambda (with 1/lambda, lambda = 100 would get 0.01).
+  The gated residual predictor (Eq. 3) is not implemented.
+- **32 clips per micro-batch** (`train.batch_size: 32`, global batch still 256, 8 accumulation steps): the
+  floor's std is estimated over 32 rows instead of 8 (the paper: 32-64). Same number of optimizer updates.
+
+The trainer passes the context embedding to the loss only when `loss_fn.uses_context` (upstream `pred_fn`
+and the `perf` forward path). `slow_dims: 0` is exactly the plain SVReg above.
+
+Runs: `scripts/slow_svreg_pipeline.sh` (smoke, screen lambda 10 / 100 at 6 epochs, the better one at 30 epochs,
+development-mode probes only; summary in `logs/slow-svreg/summary.md`).
